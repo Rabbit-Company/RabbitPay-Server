@@ -24,6 +24,8 @@ export interface Storefront {
 	slug: string;
 	domain: string | null;
 	currency: string;
+	/** The store currency first, then the currencies a customer can also pay in. */
+	currencies: string[];
 	timezone: string;
 	config: StoreConfig;
 	languages: { code: string; name: string }[];
@@ -180,6 +182,7 @@ export interface CheckoutRequest {
 	accept_license_scope: boolean;
 	save_profile: boolean;
 	coupon: string | null;
+	currency?: string | null;
 }
 
 const CUSTOMER_SESSION_ERRORS = new Set([1000, 1016, 1017]);
@@ -245,6 +248,7 @@ export const StoreApi = {
 			shipping?: string | null;
 			buyer?: { country: string | null; customer_type: string; vat_number: string | null } | null;
 			coupon?: string | null;
+			currency?: string | null;
 		}
 	) {
 		return await read<Quote>(await customerFetch(translated(slug, "/quote"), body));

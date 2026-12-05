@@ -1800,6 +1800,29 @@ td.member-fixed ~ td.actions > * {
 	margin-top: 0.85rem;
 	padding-left: 3rem;
 }
+.processor-accounts {
+	margin-top: 1.25rem;
+	padding-left: 3rem;
+}
+.processor-account-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+.processor-account-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+.processor-account-list .mono {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
 .switch {
 	--switch-width: 38px;
 	--switch-height: 22px;

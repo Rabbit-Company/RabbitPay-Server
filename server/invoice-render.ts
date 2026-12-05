@@ -9,10 +9,11 @@ import { LOGO_BOXES, type InvoiceDesign } from "./invoice-design";
 import { isCountryCode } from "./countries";
 import { partyTaxIds } from "./tax";
 import { legalNameParts } from "./legal-name";
-import { formatDateIn, formatIban, formatMoneyIn, formatPercentIn, localeFor, type DateFormat } from "./formats";
+import { formatDateIn, formatMoneyIn, formatPercentIn, localeFor, type DateFormat } from "./formats";
 import { translator, type TranslationKey } from "./i18n";
 import { UPN_QR_OPTIONS } from "./upn-qr";
 import { formatReference } from "./payments/reference";
+import { bankDetailRows } from "./payments/bank-accounts";
 import { FURS_QR_OPTIONS } from "./furs/qr";
 import { referenceDocumentRow } from "./reference-document";
 import { quantityWithUnit } from "./measure-units";
@@ -463,9 +464,7 @@ export function drawPayment(
 		? [
 				{ label: t("bank.account_holder"), value: holder.name },
 				...(holder.activity ? [{ label: "", value: holder.activity }] : []),
-				{ label: t("bank.iban"), value: formatIban(bank.account.iban) },
-				...(bank.account.bic ? [{ label: t("bank.bic"), value: bank.account.bic }] : []),
-				...(bank.account.bank_name ? [{ label: t("bank.bank_name"), value: bank.account.bank_name }] : []),
+				...bankDetailRows(bank.account, t).map((row) => ({ label: row.label, value: row.display })),
 				{ label: t("bank.reference"), value: formatReference(bank.reference) },
 				{ label: t("bank.amount"), value: format(bank.amount) },
 			]

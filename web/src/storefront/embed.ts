@@ -7,7 +7,7 @@ import { embedTheme } from "../theme";
 import { reportError } from "../ui";
 import { ErrorCode } from "../../../server/errors";
 import { StoreApi, type CartLine, type ProductDetails, type Quote } from "./api";
-import { couponBox, loadProfile, shippingChoices, summaryLines, totals } from "./checkout";
+import { couponBox, currencyChoice, loadProfile, shippingChoices, startingCurrency, summaryLines, totals } from "./checkout";
 import { icon } from "./icons";
 import { availabilityLabel, embedLayout, emptyBlock, priceBlock, quantityStepper, storeContext, type StoreContext } from "./layout";
 
@@ -155,12 +155,14 @@ async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: 
 	const lines = (): CartLine[] => [{ product: product.uuid, quantity: quantity.value, license: null }];
 	let shipping: string | null = null;
 	let coupon: string | null = null;
+	// The page that embeds the checkout can suggest a currency, for example USD on a product sold in America.
+	let currency = startingCurrency(ctx, new URLSearchParams(window.location.search).get("currency"));
 	let quote: Quote;
 	let round = 0;
 	const requote = async () => {
 		const current = ++round;
 		const buyer = { country: customer.address.read().country || null, customer_type: customer.type(), vat_number: customer.vat() };
-		const next = await StoreApi.quote(ctx.store.slug, { lines: lines(), shipping, buyer, coupon });
+		const next = await StoreApi.quote(ctx.store.slug, { lines: lines(), shipping, buyer, coupon, currency });
 		if (current !== round) return;
 		quote = next;
 		shipping = quote.shipping?.id ?? null;
@@ -187,6 +189,10 @@ async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: 
 		);
 		summary.replaceChildren(
 			summaryLines(quote),
+			currencyChoice(ctx, quote, currency, (code) => {
+				currency = code;
+				void requote().catch(reportError);
+			}),
 			couponBox(quote, coupon, (code) => {
 				coupon = code;
 				void requote().catch(reportError);
@@ -217,6 +223,7 @@ async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: 
 						accept_license_scope: quote.license_scope && scope.checked,
 						save_profile: save.checked,
 						coupon: quote.coupon?.code ?? null,
+						currency: quote.currency,
 					});
 					tell({ type: "ordered", ...placed });
 					const theme = embedTheme();

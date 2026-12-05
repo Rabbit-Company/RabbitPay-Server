@@ -2944,3 +2944,8 @@ html.sf-embedded body {
 	letter-spacing: 0.35em;
 	text-align: center;
 }
+.sf-currency {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}

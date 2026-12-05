@@ -12,6 +12,16 @@ The simplest way to get paid. Your customer sees your account, the amount and a 
 
    ![Bank transfer with its details filled in](https://cdn.rabbitpay.net/help/en/dark/payments/bank-transfer/details.webp)
 
+## Add accounts in other currencies
+
+If you can receive other currencies, for example US dollars on a Wise account, add that account too. Customers then pay into an account of their own currency and nobody pays for a currency conversion.
+
+1. Under **Accounts in other currencies** press **Add account**.
+2. Pick the **Currency** and the kind of **Account details**: **IBAN**, **United States (ACH and wire)**, **United Kingdom (sort code)** or **Other (account number)**.
+3. Fill in the details your bank gives you and press **Save**.
+
+You can add one account per currency. An invoice in that currency shows its account, every other invoice shows your IBAN. Your online store also lets shoppers pick that currency at checkout. Their order is then priced and invoiced in that currency at the current exchange rate.
+
 ## Choose the QR code
 
 A customer can scan a QR code with a banking app, and the app fills in your account, the amount and the reference.

@@ -24,6 +24,9 @@ import {
 	type LicenseProduct,
 } from "../license-pricing";
 import { licenseSalesOpen, type OrderedLicense } from "../license-orders";
+import { minorUnitDigits } from "../invoicing";
+import { currencyRates } from "../rates/forex";
+import { bankTransferCurrencies } from "../payments/methods";
 import type { CustomerProfileRow, CustomerRow, StoreCouponKind, StoreCouponRow } from "../database/models";
 
 export const MAX_CART_LINES = 100;
@@ -228,12 +231,36 @@ function netDiscountFor(items: InvoiceItemInput[], grossTarget: number): { net: 
 	return { net, gross: reduction(net) };
 }
 
+/**
+ * The store's own currency first, then every currency the seller has its own bank account for,
+ * so a customer can pay without a conversion at either bank.
+ */
+export async function checkoutCurrencies(store: LoadedStore): Promise<string[]> {
+	const base = store.project.currency.toUpperCase();
+	return [...new Set([base, ...(await bankTransferCurrencies(store.project.uuid))])];
+}
+
+/**
+ * Converts minor units of the store currency into another currency at today's market rate.
+ * Returns null while no rate is known, so nothing is sold at a guessed price.
+ */
+export async function currencyConverter(from: string, to: string): Promise<((amount: number) => number) | null> {
+	if (from.toUpperCase() === to.toUpperCase()) return (amount) => amount;
+	const known = await currencyRates();
+	const source = known.live ? known.rates[from.toUpperCase()] : undefined;
+	const target = known.live ? known.rates[to.toUpperCase()] : undefined;
+	if (!source || !target) return null;
+	const scale = Math.pow(10, minorUnitDigits(to) - minorUnitDigits(from));
+	return (amount) => Math.round((amount / source) * target * scale);
+}
+
 export async function quoteCart(
 	store: LoadedStore,
 	lines: CartLineInput[],
 	shippingId: string | null,
 	buyer: BuyerInput | null,
-	coupon: StoreCouponRow | null = null
+	coupon: StoreCouponRow | null = null,
+	currency: string | null = null
 ): Promise<Quote> {
 	const products = await productsByItem(
 		store.project.uuid,
@@ -243,8 +270,14 @@ export async function quoteCart(
 	const rows = found.map((line) => products.get(line.product)!);
 	const [pricing, images] = await Promise.all([pricingFor(store.project.currency, rows), imagesOf(rows.map((row) => row.uuid))]);
 	const tax = buyerOf(buyer);
+	// Prices, shipping thresholds and coupons are set in the store currency. A quote in another currency
+	// works everything out in the store currency and converts each amount the customer pays.
+	const converter = currency ? await currencyConverter(pricing.currency, currency) : null;
+	const fx = converter ?? ((amount: number) => amount);
+	const quoteCurrency = converter ? currency!.toUpperCase() : pricing.currency;
 
 	const quoted: QuotedLine[] = [];
+	const baseTotals: number[] = [];
 	const invoiceItems: InvoiceItemInput[] = [];
 	const licenses: OrderedLicense[] = [];
 	const licenseOpen = rows.some((row) => row.license !== null) ? await licenseSalesOpen(store.project.uuid) : false;
@@ -259,7 +292,8 @@ export async function quoteCart(
 		const net = convertedPrice({ ...row, unit_price: basePrice }, pricing.currency, pricing.rates);
 		if (net === null) rateMissing = true;
 		const suggestion = taxRateFor(store, row, tax);
-		const unitGross = grossOf(net ?? basePrice, suggestion.rate);
+		const baseUnitGross = grossOf(net ?? basePrice, suggestion.rate);
+		const unitGross = fx(baseUnitGross);
 		const availability = availabilityOf(row, line.quantity);
 		const issue: LineIssue =
 			license && !licenseOpen
@@ -273,6 +307,7 @@ export async function quoteCart(
 						: null;
 		const firstImage = images.get(row.uuid)?.[0];
 		const gross = unitGross * line.quantity;
+		baseTotals.push(baseUnitGross * line.quantity);
 
 		quoted.push({
 			product: row.uuid,
@@ -302,7 +337,7 @@ export async function quoteCart(
 				...grantOf(license, choice),
 				position: invoiceItems.length,
 				quantity: line.quantity,
-				unit_price: net ?? basePrice,
+				unit_price: fx(net ?? basePrice),
 				server_id: choice.server_id,
 			});
 		}
@@ -320,19 +355,27 @@ export async function quoteCart(
 	}
 
 	const itemsTotal = quoted.reduce((sum, line) => sum + line.total, 0);
+	const baseItemsTotal = baseTotals.reduce((sum, total) => sum + total, 0);
 	const requiresShipping = rows.some(needsShipping);
 	// A coupon limited to some products counts its minimum and its discount on those lines only.
 	const scope = coupon ? await productsOf(coupon) : null;
-	const covered = scope ? quoted.filter((line) => scope.has(line.product)) : quoted;
-	const coveredTotal = covered.reduce((sum, line) => sum + line.total, 0);
+	const coveredIndexes = quoted.map((line, index) => (scope && !scope.has(line.product) ? -1 : index)).filter((index) => index >= 0);
+	const coveredTotal = coveredIndexes.reduce((sum, index) => sum + quoted[index]!.total, 0);
+	const baseCoveredTotal = coveredIndexes.reduce((sum, index) => sum + baseTotals[index]!, 0);
 	const issue = coupon
-		? (couponIssue(coupon, coveredTotal, Date.now(), covered.length > 0) ?? (coupon.kind === "free_shipping" && !requiresShipping ? "not_applicable" : null))
+		? (couponIssue(coupon, baseCoveredTotal, Date.now(), coveredIndexes.length > 0) ??
+			(coupon.kind === "free_shipping" && !requiresShipping ? "not_applicable" : null))
 		: null;
 	const applied = coupon && issue === null ? coupon : null;
 	const options = requiresShipping
 		? store.config.shipping
 				.filter((option) => !option.pickup || store.config.location.enabled)
-				.map((option) => ({ ...option, cost: applied?.kind === "free_shipping" ? 0 : shippingCost(option, itemsTotal) }))
+				.map((option) => ({
+					...option,
+					price: fx(option.price),
+					free_from: option.free_from === null ? null : fx(option.free_from),
+					cost: applied?.kind === "free_shipping" ? 0 : fx(shippingCost(option, baseItemsTotal)),
+				}))
 		: [];
 	const selected = requiresShipping ? (options.find((option) => option.id === shippingId) ?? options[0] ?? null) : null;
 
@@ -349,7 +392,12 @@ export async function quoteCart(
 		});
 	}
 
-	const discount = applied ? netDiscountFor(invoiceItems, grossDiscountOf(applied, coveredTotal)) : { net: 0, gross: 0 };
+	const grossDiscount = !applied
+		? 0
+		: applied.kind === "percent"
+			? grossDiscountOf(applied, coveredTotal)
+			: Math.min(fx(grossDiscountOf(applied, baseCoveredTotal)), coveredTotal);
+	const discount = applied ? netDiscountFor(invoiceItems, grossDiscount) : { net: 0, gross: 0 };
 	const totals = invoiceItems.length ? calculateTotals(invoiceItems, discount.net) : { tax_amount: 0, total_amount: 0 };
 	const physical = quoted.filter((line) => !line.digital);
 	const backorder = quoted.some((line) => line.availability === "backorder");
@@ -358,7 +406,7 @@ export async function quoteCart(
 	const maxDays = Math.max(0, ...physical.map((line) => line.delivery.max_days)) + (selected?.max_days ?? 0);
 
 	return {
-		currency: pricing.currency,
+		currency: quoteCurrency,
 		lines: quoted,
 		unknown: lines.filter((line) => !products.has(line.product)).map((line) => line.product),
 		requires_shipping: requiresShipping,
@@ -368,7 +416,7 @@ export async function quoteCart(
 		shipping: selected,
 		items_total: itemsTotal,
 		shipping_amount: selected?.cost ?? 0,
-		coupon: applied ? { code: applied.code, kind: applied.kind, amount: applied.amount } : null,
+		coupon: applied ? { code: applied.code, kind: applied.kind, amount: applied.kind === "amount" ? fx(applied.amount) : applied.amount } : null,
 		coupon_issue: issue,
 		discount_amount: discount.gross,
 		tax_amount: totals.tax_amount,
@@ -380,7 +428,12 @@ export async function quoteCart(
 			restock_at: restock.length ? Math.max(...restock) : null,
 		},
 		ready:
-			quoted.length > 0 && !rateMissing && quoted.every((line) => line.issue === null) && (!requiresShipping || selected !== null) && totals.total_amount > 0,
+			quoted.length > 0 &&
+			!rateMissing &&
+			(currency === null || converter !== null) &&
+			quoted.every((line) => line.issue === null) &&
+			(!requiresShipping || selected !== null) &&
+			totals.total_amount > 0,
 		invoice_items: invoiceItems,
 		invoice_discount: discount.net,
 		licenses,

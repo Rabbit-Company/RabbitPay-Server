@@ -3,8 +3,9 @@ import { ApiError, PublicApi, type PaymentInstruction, type PublicInvoice } from
 import { append, el } from "../dom";
 import { coinAmount } from "../../../server/units";
 import { qrBlock, qrCaption } from "../qr";
+import { bankDetailRows } from "../../../server/payments/bank-accounts";
 import { formatDate, formatDateTime, formatMoney, toMinorUnits } from "../money";
-import { formatIban, type DateFormat, type TimeFormat } from "../../../server/formats";
+import { type DateFormat, type TimeFormat } from "../../../server/formats";
 import { reportError, toast } from "../ui";
 import { translator, type TranslationKey } from "../../../server/i18n";
 import { quantityWithUnit } from "../../../server/measure-units";
@@ -195,9 +196,7 @@ function instructionCard(instruction: PaymentInstruction, invoice: PublicInvoice
 			expiry,
 			instruction.qr ? qrBlock(instruction.qr, qrCaption(instruction.qr.format, invoice.language)) : null,
 			account ? copyRow(t("bank.account_holder"), account.holder, t) : null,
-			account ? copyRow(t("bank.iban"), account.iban, t, formatIban(account.iban)) : null,
-			account?.bic ? copyRow(t("bank.bic"), account.bic, t) : null,
-			account?.bank_name ? copyRow(t("bank.bank_name"), account.bank_name, t) : null,
+			...(account ? bankDetailRows(account, t).map((row) => copyRow(row.label, row.value, t, row.display)) : []),
 			copyRow(t("bank.reference"), instruction.reference ?? "", t),
 			el("p", { class: "warn" }, t("bank.reference_warning")),
 			instruction.qr_unavailable ? el("p", { class: "muted" }, t(`qr.unavailable.${instruction.qr_unavailable}` as TranslationKey)) : null,

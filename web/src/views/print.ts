@@ -3,8 +3,9 @@ import { Api, type Company, type CreditNoteDocument, type FiscalMarks, type Invo
 import { QRCode } from "@rabbit-company/qrcode";
 import { FURS_QR_OPTIONS } from "../../../server/furs/qr";
 import { formatReference } from "../../../server/payments/reference";
+import { bankDetailRows } from "../../../server/payments/bank-accounts";
 import { el } from "../dom";
-import { formatDateIn, formatIban, formatMoneyIn, formatPercentIn, localeFor, type DateFormat } from "../../../server/formats";
+import { formatDateIn, formatMoneyIn, formatPercentIn, localeFor, type DateFormat } from "../../../server/formats";
 import { qrBlock, shortQrCaption } from "../qr";
 import { translator } from "../../../server/i18n";
 import { isDraftReference } from "../../../server/invoice-numbers";
@@ -332,9 +333,7 @@ export function invoiceDocumentView(document_: InvoiceDocument, actions: HTMLEle
 		? [
 				[t("bank.account_holder"), holder.name],
 				...(holder.activity ? [["", holder.activity] as [string, string]] : []),
-				[t("bank.iban"), formatIban(bank.account.iban)],
-				...(bank.account.bic ? [[t("bank.bic"), bank.account.bic] as [string, string]] : []),
-				...(bank.account.bank_name ? [[t("bank.bank_name"), bank.account.bank_name] as [string, string]] : []),
+				...bankDetailRows(bank.account, t).map((row) => [row.label, row.display] as [string, string]),
 				[t("bank.reference"), formatReference(bank.reference)],
 				[t("bank.amount"), formatMoneyIn(bank.amount, bank.currency, language)],
 			]

@@ -362,6 +362,33 @@ Bank transfers are not detected. Nothing watches the account, so record the
 payment by hand when it lands, and the payment page says as much rather than
 pretending it will update itself.
 
+### Accounts in other currencies
+
+Next to the IBAN a merchant can add one account per currency, for example the
+USD details a Wise account gives. An invoice in that currency shows that
+account, and every other invoice shows the IBAN as before. They are kept in the
+same encrypted config, so an issued invoice keeps showing the account it was
+issued with.
+
+| Kind    | Fields                                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `iban`  | `iban`, checked with mod-97                                                                                                 |
+| `us`    | `account_number`, `routing_number` and optional `wire_routing_number`, both checked as ABA numbers, optional `account_type` |
+| `uk`    | `sort_code` (6 digits) and `account_number` (8 digits)                                                                      |
+| `local` | `account_number` and optional `bank_code`                                                                                   |
+
+Every kind also takes optional `holder`, `bic`, `bank_name` and
+`bank_address`. They are read with `GET /api/v1/projects/:uuid/bank-accounts`
+and replaced as a whole with `PUT` and `{ "accounts": [...] }`.
+
+A store offers each of these currencies at checkout next to its own. The quote
+is worked out in the store currency, so coupon minimums and free shipping
+thresholds keep their meaning, and each amount the customer pays is then
+converted at the current market rate. The order's invoice is created in the
+chosen currency, so the price is fixed from then on, and its VAT is still
+reported in euro at the ECB rate like any other foreign currency invoice. When
+no rate is known the store refuses the order rather than guess.
+
 ## Payment page
 
 Every issued invoice has a public page at `/pay/<invoice id>`, which needs no

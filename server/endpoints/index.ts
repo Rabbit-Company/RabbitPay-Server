@@ -2,6 +2,7 @@ import "./health";
 import "./metrics";
 import "./v1/admin";
 import "./v1/auth";
+import "./v1/bank-accounts";
 import "./v1/company";
 import "./v1/credit-notes";
 import "./v1/currencies";

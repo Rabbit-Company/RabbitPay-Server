@@ -6,6 +6,7 @@ import type { FinancialReport } from "../../server/expense-types";
 import type { DdvEvidenceResult, DdvExportOptions } from "../../server/ddv-evidence";
 import type { GeneratedReport, ReportState } from "../../server/report-types";
 import type { StoreConfig, StorePage } from "../../server/store/config";
+import type { ExtraBankAccount } from "../../server/payments/bank-accounts";
 import type { InvoiceDesign } from "../../server/invoice-design";
 import type { ReferenceDocument, ReferenceDocumentColumns, ReferenceDocumentInput } from "../../server/reference-document";
 import type { LicenseProduct } from "../../server/license-pricing";
@@ -3273,6 +3274,14 @@ export const Api = {
 
 	saveProcessor(uuid: string, processor: string, enabled: boolean, config: Record<string, string>) {
 		return request<ProcessorState>("PUT", `/projects/${uuid}/processors/${processor}`, { enabled, config });
+	},
+
+	bankAccounts(uuid: string) {
+		return request<{ accounts: ExtraBankAccount[] }>("GET", `/projects/${uuid}/bank-accounts`);
+	},
+
+	saveBankAccounts(uuid: string, accounts: Partial<ExtraBankAccount>[]) {
+		return request<{ accounts: ExtraBankAccount[] }>("PUT", `/projects/${uuid}/bank-accounts`, { accounts });
 	},
 
 	rotateKey(uuid: string, slot: "primary" | "secondary") {

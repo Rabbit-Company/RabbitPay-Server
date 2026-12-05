@@ -3,17 +3,13 @@ import { Logger } from "../logger";
 import { addressLines, type CompanyDetails } from "../company";
 import { minorUnitDigits } from "../invoicing";
 import { t } from "../i18n";
-import { creditorReference, isCreditorReference, mod97 } from "./reference";
+import { creditorReference, isCreditorReference } from "./reference";
 import { legalNameParts } from "../legal-name";
+import { customerAccountOf, extraAccountFor, isPlausibleIban, normalizeIban, type BankAccount } from "./bank-accounts";
+
+export { isPlausibleIban, normalizeIban, type BankAccount };
 
 export type QrFormat = "auto" | "epc" | "upn" | "none";
-
-export interface BankAccount {
-	iban: string;
-	bic: string | null;
-	holder: string;
-	bank_name: string | null;
-}
 
 export interface BankQr {
 	format: "epc" | "upn";
@@ -30,17 +26,6 @@ export interface BankInstruction {
 	currency: string;
 	qr: BankQr | null;
 	qr_unavailable: QrUnavailableReason | null;
-}
-
-export function normalizeIban(value: string): string {
-	return value.replace(/\s+/g, "").toUpperCase();
-}
-
-export function isPlausibleIban(value: string): boolean {
-	const iban = normalizeIban(value);
-	if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
-
-	return mod97(iban.slice(4) + iban.slice(0, 4)) === 1;
 }
 
 export function majorUnits(minorUnitAmount: number, currency: string): number {
@@ -80,7 +65,7 @@ export function buildQr(options: {
 					encoding: "utf8",
 					payload: epc({
 						name: account.holder.slice(0, 70),
-						iban: normalizeIban(account.iban),
+						iban: normalizeIban(account.iban ?? ""),
 						bic: trimmed(account.bic, 11),
 						amount: amount > 0 ? amount.toFixed(2) : undefined,
 						remittance: purpose.slice(0, 140),
@@ -93,7 +78,7 @@ export function buildQr(options: {
 		const [street, town] = [addressLines(company)[0], [company.postal_code, company.city].filter(Boolean).join(" ")];
 
 		const payload = upn({
-			recipientIban: normalizeIban(account.iban),
+			recipientIban: normalizeIban(account.iban ?? ""),
 			recipientName: (account.holder.length > 33 ? legalNameParts(account.holder).name : account.holder).slice(0, 33),
 			recipientStreet: trimmed(street, 33),
 			recipientCity: trimmed(town, 33),
@@ -127,20 +112,31 @@ export function bankInstruction(options: {
 	purpose?: string;
 }): BankInstruction | null {
 	const { config, company, merchant, reference, totalMinorUnits, currency, language } = options;
+	const defaultHolder = company.legal_name?.trim() || merchant;
+
+	const amount = majorUnits(totalMinorUnits, currency);
+	const purpose = options.purpose ?? t(language, "bank.purpose", { reference });
+	const paymentReference = creditorReference(reference) ?? reference;
+
+	const extra = extraAccountFor(config, currency);
+	if (extra) {
+		const account = customerAccountOf(extra, defaultHolder);
+		const format = extra.kind === "iban" && extra.iban ? chooseFormat((config.qr_format as QrFormat) || "auto", extra.iban, currency) : null;
+		const built = format ? buildQr({ format, account, company, amount, reference: paymentReference, purpose }) : { qr: null, reason: null };
+		return { account, reference: paymentReference, amount: totalMinorUnits, currency, qr: built.qr, qr_unavailable: built.reason };
+	}
 
 	const iban = normalizeIban(config.iban ?? "");
 	if (!iban) return null;
 
 	const account: BankAccount = {
+		kind: "iban",
 		iban,
 		bic: trimmed(config.bic, 11) ?? null,
-		holder: config.account_holder?.trim() || company.legal_name?.trim() || merchant,
+		holder: config.account_holder?.trim() || defaultHolder,
 		bank_name: config.bank_name?.trim() || null,
 	};
 
-	const amount = majorUnits(totalMinorUnits, currency);
-	const purpose = options.purpose ?? t(language, "bank.purpose", { reference });
-	const paymentReference = creditorReference(reference) ?? reference;
 	const preference = (config.qr_format as QrFormat) || "auto";
 	const format = chooseFormat(preference, iban, currency);
 

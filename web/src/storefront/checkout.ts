@@ -284,6 +284,53 @@ export function shippingChoices(ctx: StoreContext, quote: Quote, selected: strin
 	);
 }
 
+function currencyKey(ctx: StoreContext): string {
+	return `rabbitpay.currency.${ctx.store.slug}`;
+}
+
+/** The currency to quote in: the one asked for, else the last one this shopper picked, else the store currency. */
+export function startingCurrency(ctx: StoreContext, requested: string | null = null): string {
+	let remembered: string | null = null;
+	try {
+		remembered = sessionStorage.getItem(currencyKey(ctx));
+	} catch {
+		remembered = null;
+	}
+	const offered = ctx.store.currencies ?? [ctx.store.currency];
+	return [requested, remembered].map((code) => code?.toUpperCase()).find((code) => code && offered.includes(code)) ?? ctx.store.currency;
+}
+
+function rememberCurrency(ctx: StoreContext, currency: string) {
+	try {
+		sessionStorage.setItem(currencyKey(ctx), currency);
+	} catch {
+		// A blocked storage only means the choice is asked again next time.
+	}
+}
+
+export function currencyChoice(ctx: StoreContext, quote: Quote, selected: string, onChange: (currency: string) => void): Node {
+	const offered = ctx.store.currencies ?? [];
+	if (offered.length < 2) return document.createDocumentFragment();
+
+	const choice = el("select", {}, ...offered.map((code) => el("option", { value: code }, code)));
+	choice.value = selected;
+	choice.addEventListener("change", () => {
+		rememberCurrency(ctx, choice.value);
+		onChange(choice.value);
+	});
+
+	const base = ctx.store.currency;
+	const note = selected === base ? t("shop.currency_hint") : quote.currency === selected ? t("shop.currency_converted", { currency: base }) : null;
+	return el(
+		"div",
+		{ class: "sf-currency" },
+		field(t("shop.pay_in"), choice, note ?? undefined),
+		selected !== base && quote.currency !== selected
+			? el("span", { class: "sf-coupon-issue" }, t("shop.currency_unavailable", { currency: selected, base }))
+			: null
+	);
+}
+
 export function couponBox(quote: Quote, code: string | null, onChange: (code: string | null) => void): HTMLElement {
 	if (quote.coupon) {
 		return el(
@@ -411,12 +458,13 @@ export async function checkoutView(slug: string): Promise<HTMLElement> {
 
 	let shipping: string | null = null;
 	let coupon: string | null = null;
+	let currency = startingCurrency(ctx);
 	let quote: Quote;
 	let round = 0;
 	const requote = async () => {
 		const current = ++round;
 		const buyer = { country: customer.address.read().country || null, customer_type: customer.type(), vat_number: customer.vat() };
-		const next = await StoreApi.quote(slug, { lines: cartLines(slug), shipping, buyer, coupon });
+		const next = await StoreApi.quote(slug, { lines: cartLines(slug), shipping, buyer, coupon, currency });
 		if (current !== round) return;
 		quote = next;
 		shipping = quote.shipping?.id ?? null;
@@ -435,6 +483,10 @@ export async function checkoutView(slug: string): Promise<HTMLElement> {
 		summary.replaceChildren(
 			el("h2", {}, t("shop.order_summary")),
 			summaryLines(quote),
+			currencyChoice(ctx, quote, currency, (code) => {
+				currency = code;
+				void requote().catch(reportError);
+			}),
 			couponBox(quote, coupon, (code) => {
 				coupon = code;
 				void requote().catch(reportError);
@@ -466,6 +518,7 @@ export async function checkoutView(slug: string): Promise<HTMLElement> {
 						accept_license_scope: quote.license_scope && scope.checked,
 						save_profile: save.checked,
 						coupon: quote.coupon?.code ?? null,
+						currency: quote.currency,
 					});
 					clearCart(slug);
 					navigate(ctx.link(`/order/${placed.invoice}`));

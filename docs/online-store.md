@@ -189,7 +189,10 @@ A store on its own domain loads the script from that domain and leaves out
 `data-rabbitpay-language` set the button text, the starting quantity and the
 language. `data-rabbitpay-theme` set to `light`, `dark` or `auto` picks the
 look of the overlay to match your site, and `auto` follows the shopper's
-device. It overrides the store's color scheme for that checkout and its
+device. `data-rabbitpay-currency`, such as `USD`, starts the checkout in that
+currency when the store offers it, which suits a product mostly bought in one
+part of the world. A store offers its own currency and every currency it has a
+bank account for under Bank transfer, and the shopper can still switch. It overrides the store's color scheme for that checkout and its
 payment page only. To open the checkout from your own code instead:
 
 ```js
@@ -272,6 +275,8 @@ pages, and the store can opt out entirely.
 
 The product list accepts `category`, `q`, `sort` (`featured`, `newest`,
 `price_asc`, `price_desc` or `name`), `stock=1`, `featured=1`, `facets=1`,
-`limit`, `offset` and any number of `f=Name=Value` filters. Store settings and
+`limit`, `offset` and any number of `f=Name=Value` filters. The quote and the
+checkout take an optional `currency` from the store's `currencies`; any other
+currency quotes in the store currency, and checkout refuses it. Store settings and
 categories need the project edit and item permissions, orders need the invoice
 permissions.

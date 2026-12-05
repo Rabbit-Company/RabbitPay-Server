@@ -35,6 +35,10 @@
 		var quantity = Number(settings.quantity);
 		if (Number.isInteger(quantity) && quantity > 1) query.push("quantity=" + quantity);
 		if (settings.language) query.push("lang=" + encodeURIComponent(settings.language));
+		if (settings.currency) {
+			if (!/^[A-Za-z]{3}$/.test(settings.currency)) throw new Error('RabbitPay: the currency must be a code such as "USD"');
+			query.push("currency=" + settings.currency.toUpperCase());
+		}
 		if (settings.theme) query.push(themeQuery(settings.theme));
 		return origin + path + (query.length ? "?" + query.join("&") : "");
 	}
@@ -173,6 +177,7 @@
 				product: product,
 				quantity: element.getAttribute("data-rabbitpay-quantity") || undefined,
 				language: element.getAttribute("data-rabbitpay-language") || undefined,
+				currency: element.getAttribute("data-rabbitpay-currency") || undefined,
 				theme: theme,
 			});
 		});

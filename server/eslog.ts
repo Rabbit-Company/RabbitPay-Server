@@ -439,7 +439,7 @@ function sellerParty(source: EslogSource, outsideScope: boolean): XmlNode {
 			node("C_C080", node("D_3036", clip(legalName, 70)), tradingName ? node("D_3036_2", clip(tradingName, 70)) : null),
 			...address(seller)
 		),
-		bank
+		bank?.account.iban
 			? node(
 					"S_FII",
 					node("D_3035", "RB"),

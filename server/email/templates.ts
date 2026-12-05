@@ -2,8 +2,8 @@ import { customText, type EmailTexts } from "../email-design";
 import { formatDateIn, formatMoneyIn, type DateFormat } from "../formats";
 import { translator, type TranslationKey } from "../i18n";
 import { BRAND_BLUE, accentTextFor, isAccentColor } from "../colors";
-import { formatIban } from "../formats";
 import type { BankInstruction } from "../payments/bank";
+import { bankDetailRows } from "../payments/bank-accounts";
 import { translate, type UiLanguage } from "../../web/src/i18n/dictionary";
 import { formatReference } from "../payments/reference";
 import { quantityWithUnit } from "../measure-units";
@@ -526,9 +526,7 @@ export function invoiceEmail(
 					title: t("bank.heading"),
 					rows: [
 						{ label: t("bank.account_holder"), value: bank.account.holder },
-						{ label: t("bank.iban"), value: formatIban(bank.account.iban), mono: true },
-						...(bank.account.bic ? [{ label: t("bank.bic"), value: bank.account.bic, mono: true }] : []),
-						...(bank.account.bank_name ? [{ label: t("bank.bank_name"), value: bank.account.bank_name }] : []),
+						...bankDetailRows(bank.account, t).map((row) => ({ label: row.label, value: row.display, mono: row.mono })),
 						{ label: t("bank.reference"), value: formatReference(bank.reference), mono: true },
 						{ label: t("bank.amount"), value: money(bank.amount, bank.currency, brand.language) },
 					],
@@ -594,8 +592,7 @@ export function dunningEmail(
 					title: t("bank.heading"),
 					rows: [
 						{ label: t("bank.account_holder"), value: bank.account.holder },
-						{ label: t("bank.iban"), value: formatIban(bank.account.iban), mono: true },
-						...(bank.account.bic ? [{ label: t("bank.bic"), value: bank.account.bic, mono: true }] : []),
+						...bankDetailRows(bank.account, t).map((row) => ({ label: row.label, value: row.display, mono: row.mono })),
 						{ label: t("bank.reference"), value: formatReference(bank.reference), mono: true },
 						{ label: t("bank.amount"), value: money(bank.amount, bank.currency, brand.language) },
 					],

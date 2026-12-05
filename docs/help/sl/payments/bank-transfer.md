@@ -12,6 +12,16 @@ Najpreprostejši način plačila. Kupec vidi vaš račun, znesek in sklic ter pl
 
    ![Bančno nakazilo z izpolnjenimi podatki](https://cdn.rabbitpay.net/help/sl/dark/payments/bank-transfer/details.webp)
 
+## Dodajte račune v drugih valutah
+
+Če lahko prejemate tudi druge valute, na primer ameriške dolarje na računu Wise, dodajte še ta račun. Kupci tako plačajo na račun v svoji valuti in nihče ne plača menjave valut.
+
+1. Pod **Računi v drugih valutah** pritisnite **Dodaj račun**.
+2. Izberite **Valuto** in vrsto **Podatkov računa**: **IBAN**, **Združene države (ACH in wire)**, **Združeno kraljestvo (sort code)** ali **Drugo (številka računa)**.
+3. Vpišite podatke, ki vam jih da banka, in pritisnite **Shrani**.
+
+Za vsako valuto lahko dodate en račun. Račun v tej valuti prikaže ta bančni račun, vsi drugi pa vaš IBAN. V spletni trgovini lahko kupci to valuto izberejo na blagajni. Njihovo naročilo je nato preračunano in izdano v tej valuti po trenutnem tečaju.
+
 ## Izberite kodo QR
 
 Kupec lahko kodo QR skenira z bančno aplikacijo, ta pa izpolni vaš račun, znesek in sklic.

@@ -5,6 +5,7 @@ import { Settings } from "../settings";
 import { checkTarget } from "../webhooks/target";
 import { WatchOnlyKeyError, bitcoinAddressAt, ethereumAddressAt, isBitcoinAddressType, parseBitcoinKey, parseEthereumKey } from "../crypto/watch-only";
 import { FISCAL_PROCESSORS, fiscalBlocked } from "../fiscal/config";
+import { EXTRA_ACCOUNTS_KEY, parseExtraAccounts, type ExtraBankAccount } from "./bank-accounts";
 
 export type ProcessorName = "bitcoin" | "ethereum" | "monero" | "bank_transfer" | "stripe" | "paypal";
 
@@ -337,4 +338,35 @@ export async function projectsWith(processor: string): Promise<string[]> {
 		if (await isEnabledFor(row.uuid, processor)) ready.push(row.uuid);
 	}
 	return ready;
+}
+
+export async function extraBankAccounts(projectId: string): Promise<ExtraBankAccount[]> {
+	return parseExtraAccounts(decodeConfig(await processorRow(projectId, "bank_transfer")));
+}
+
+/** Replaces the extra bank accounts and keeps the main IBAN and every other setting as they are. */
+export async function setExtraBankAccounts(projectId: string, accounts: ExtraBankAccount[]): Promise<void> {
+	const existing = await processorRow(projectId, "bank_transfer");
+	const config = decodeConfig(existing);
+	if (accounts.length > 0) config[EXTRA_ACCOUNTS_KEY] = JSON.stringify(accounts);
+	else delete config[EXTRA_ACCOUNTS_KEY];
+
+	const encoded = Object.keys(config).length > 0 ? Vault.encrypt(JSON.stringify(config)) : null;
+	const timestamp = Date.now();
+
+	if (existing) {
+		await Database`UPDATE payment_methods SET config = ${encoded}, updated = ${timestamp} WHERE uuid = ${existing.uuid}`;
+		return;
+	}
+
+	await Database`
+		INSERT INTO payment_methods(uuid, project, processor, enabled, config, created, updated)
+		VALUES(${crypto.randomUUID()}, ${projectId}, 'bank_transfer', 0, ${encoded}, ${timestamp}, ${timestamp})
+	`;
+}
+
+/** Currencies a customer can pay in by bank transfer into an account of their own currency. */
+export async function bankTransferCurrencies(projectId: string): Promise<string[]> {
+	if (!(await isEnabledFor(projectId, "bank_transfer"))) return [];
+	return (await extraBankAccounts(projectId)).map((account) => account.currency);
 }

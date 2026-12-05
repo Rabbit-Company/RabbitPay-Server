@@ -37,6 +37,7 @@ import {
 } from "../../store/catalog";
 import { imagesOf } from "../../store/images";
 import {
+	checkoutCurrencies,
 	checkoutProblem,
 	profileFromCheckout,
 	quoteCart,
@@ -109,7 +110,7 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 	const store = await openStore(ctx);
 	if (!store) return Utils.fail(ctx, ErrorCode.STORE_NOT_FOUND);
 
-	const [categories, counts, images, methods, languages] = await Promise.all([
+	const [categories, counts, images, methods, languages, currencies] = await Promise.all([
 		categoriesOf(store.project.uuid),
 		Database`
 			SELECT sp.store_category AS category, COUNT(*) AS count FROM store_products sp JOIN catalog_items c ON c.uuid = sp.item
@@ -118,6 +119,7 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 		brandImages(store.project.uuid),
 		availableFor(store.project.uuid),
 		storeLanguages(store.project.uuid),
+		checkoutCurrencies(store),
 	]);
 	const offered = offeredLanguages(languages, store.config.language);
 	const requested = ctx.query().get("lang");
@@ -131,6 +133,7 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 		slug: store.settings.slug,
 		domain: store.settings.domain,
 		currency: store.project.currency,
+		currencies,
 		timezone: store.project.timezone,
 		config: translated ? localizeConfig(store.config, translated.content) : store.config,
 		languages: offered.map((language) => ({ code: language.code, name: language.name })),
@@ -306,11 +309,20 @@ Server.app.post("/api/v1/store/:slug/quote", cartLimit, async (ctx) => {
 	const shipping = typeof data.shipping === "string" ? data.shipping : null;
 	const code = typeof data.coupon === "string" && data.coupon.trim() !== "" ? data.coupon : null;
 	const coupon = code ? await couponByCode(store.project.uuid, code) : null;
+	const currency = await chosenCurrency(store, data.currency);
 
-	const quote = await quoteCart(store, lines, shipping, buyer ? { country, customer_type: type, vat_number: vat } : null, coupon);
+	const quote = await quoteCart(store, lines, shipping, buyer ? { country, customer_type: type, vat_number: vat } : null, coupon, currency);
 	const visible = await translatedQuote(publicQuote(quote), await shopperLanguage(ctx, store));
 	return Utils.ok(ctx, { ...visible, coupon_issue: code && !coupon ? "unknown" : quote.coupon_issue });
 });
+
+/** The currency a shopper asked to pay in, when the store offers it. Anything else falls back to the store currency. */
+async function chosenCurrency(store: LoadedStore, value: unknown): Promise<string | null> {
+	if (typeof value !== "string" || !/^[A-Za-z]{3}$/.test(value)) return null;
+	const wanted = value.toUpperCase();
+	if (wanted === store.project.currency.toUpperCase()) return null;
+	return (await checkoutCurrencies(store)).includes(wanted) ? wanted : null;
+}
 
 function readCheckout(data: Record<string, unknown>, store: LoadedStore): CheckoutInput | null {
 	const lines = readCartLines(data.lines);
@@ -357,6 +369,9 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 
 	const coupon = input.coupon ? await couponByCode(store.project.uuid, input.coupon) : null;
 	if (input.coupon && !coupon) return Utils.fail(ctx, ErrorCode.INVALID_COUPON);
+	const requested = typeof data!.currency === "string" ? data!.currency.toUpperCase() : null;
+	const currency = await chosenCurrency(store, requested);
+	if (requested !== null && currency === null && requested !== store.project.currency.toUpperCase()) return Utils.fail(ctx, ErrorCode.CURRENCY_NOT_SUPPORTED);
 	const quote = await quoteCart(
 		store,
 		input.lines,
@@ -366,8 +381,10 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 			customer_type: input.customer.customer_type,
 			vat_number: input.customer.vat_number,
 		},
-		coupon
+		coupon,
+		currency
 	);
+	if (currency !== null && quote.currency !== currency) return Utils.fail(ctx, ErrorCode.RATE_UNAVAILABLE);
 	const problem = checkoutProblem(input, quote);
 	if (problem !== null) return Utils.fail(ctx, problem);
 	if (coupon?.once_per_customer && (await usedBy(coupon, email))) return Utils.fail(ctx, ErrorCode.COUPON_USED_UP);
