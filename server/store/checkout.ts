@@ -9,7 +9,7 @@ import { isCustomerType, suggestTax, type BuyerTax } from "../tax";
 import { imagesOf } from "./images";
 import { availabilityOf, grossOf, needsShipping, pricingFor, productsByItem, storeNameOf, taxRateFor, type Availability, type ProductRow } from "./catalog";
 import { imagePath, type LoadedStore } from "./store";
-import { couponIssue, grossDiscountOf, type CouponIssue } from "./coupons";
+import { couponIssue, grossDiscountOf, productsOf, type CouponIssue } from "./coupons";
 import type { StoreShippingOption } from "./config";
 import { t } from "../i18n";
 import {
@@ -321,8 +321,12 @@ export async function quoteCart(
 
 	const itemsTotal = quoted.reduce((sum, line) => sum + line.total, 0);
 	const requiresShipping = rows.some(needsShipping);
+	// A coupon limited to some products counts its minimum and its discount on those lines only.
+	const scope = coupon ? await productsOf(coupon) : null;
+	const covered = scope ? quoted.filter((line) => scope.has(line.product)) : quoted;
+	const coveredTotal = covered.reduce((sum, line) => sum + line.total, 0);
 	const issue = coupon
-		? (couponIssue(coupon, itemsTotal, Date.now()) ?? (coupon.kind === "free_shipping" && !requiresShipping ? "not_applicable" : null))
+		? (couponIssue(coupon, coveredTotal, Date.now(), covered.length > 0) ?? (coupon.kind === "free_shipping" && !requiresShipping ? "not_applicable" : null))
 		: null;
 	const applied = coupon && issue === null ? coupon : null;
 	const options = requiresShipping
@@ -345,7 +349,7 @@ export async function quoteCart(
 		});
 	}
 
-	const discount = applied ? netDiscountFor(invoiceItems, grossDiscountOf(applied, itemsTotal)) : { net: 0, gross: 0 };
+	const discount = applied ? netDiscountFor(invoiceItems, grossDiscountOf(applied, coveredTotal)) : { net: 0, gross: 0 };
 	const totals = invoiceItems.length ? calculateTotals(invoiceItems, discount.net) : { tax_amount: 0, total_amount: 0 };
 	const physical = quoted.filter((line) => !line.digital);
 	const backorder = quoted.some((line) => line.availability === "backorder");

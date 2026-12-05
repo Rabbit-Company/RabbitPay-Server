@@ -952,6 +952,7 @@ export interface StoreCouponRow {
 	enabled: number;
 	uses: number;
 	note: string | null;
+	limited: number;
 	created: number;
 	updated: number;
 }

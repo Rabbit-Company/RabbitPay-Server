@@ -3,8 +3,12 @@ import Validate from "../validate";
 import type { StoreCouponKind, StoreCouponRow } from "../database/models";
 
 export const COUPON_KINDS: StoreCouponKind[] = ["percent", "amount", "free_shipping"];
+export const MAX_COUPON_PRODUCTS = 200;
 
-export type CouponIssue = "unknown" | "disabled" | "not_started" | "expired" | "used_up" | "minimum" | "not_applicable";
+/** A coupon with no products applies to the whole cart. With products, only to those lines. */
+export type CouponProducts = Set<string> | null;
+
+export type CouponIssue = "unknown" | "disabled" | "not_started" | "expired" | "used_up" | "other_products" | "minimum" | "not_applicable";
 
 export interface CouponInput {
 	code: string;
@@ -17,6 +21,7 @@ export interface CouponInput {
 	once_per_customer: boolean;
 	enabled: boolean;
 	note: string | null;
+	products: string[] | null;
 }
 
 export function normalizeCode(value: unknown): string | null {
@@ -30,7 +35,16 @@ function optionalWhole(value: unknown, min: number, max: number): number | null 
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined;
 }
 
-export function readCoupon(data: Record<string, unknown>, existing: StoreCouponRow | null): CouponInput | null {
+/** Reads the product list of a coupon: missing keeps the existing one, null means every product. */
+function readProducts(value: unknown, existing: string[] | null): string[] | null | undefined {
+	if (value === undefined) return existing;
+	if (value === null) return null;
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_COUPON_PRODUCTS) return undefined;
+	if (!value.every((entry) => Validate.uuid(entry))) return undefined;
+	return [...new Set(value as string[])];
+}
+
+export function readCoupon(data: Record<string, unknown>, existing: StoreCouponRow | null, existingProducts: string[] | null = null): CouponInput | null {
 	const code = data.code === undefined && existing ? existing.code : normalizeCode(data.code);
 	const kind = data.kind ?? existing?.kind;
 	const rawAmount = data.amount ?? existing?.amount ?? 0;
@@ -41,9 +55,10 @@ export function readCoupon(data: Record<string, unknown>, existing: StoreCouponR
 	const once = data.once_per_customer ?? (existing ? Boolean(existing.once_per_customer) : false);
 	const enabled = data.enabled ?? (existing ? Boolean(existing.enabled) : true);
 	const note = data.note === undefined ? (existing?.note ?? null) : data.note;
+	const products = readProducts(data.products, existingProducts);
 
 	if (!code || !COUPON_KINDS.includes(kind as StoreCouponKind)) return null;
-	if (minimum === undefined || startsAt === undefined || endsAt === undefined || maxUses === undefined) return null;
+	if (minimum === undefined || startsAt === undefined || endsAt === undefined || maxUses === undefined || products === undefined) return null;
 	if (startsAt !== null && endsAt !== null && endsAt <= startsAt) return null;
 	if (typeof once !== "boolean" || typeof enabled !== "boolean" || !Validate.optionalText(note, 500)) return null;
 
@@ -67,10 +82,31 @@ export function readCoupon(data: Record<string, unknown>, existing: StoreCouponR
 		once_per_customer: once,
 		enabled,
 		note: typeof note === "string" && note.trim() !== "" ? note.trim() : null,
+		products,
 	};
 }
 
-export function presentCoupon(row: StoreCouponRow, redeemed = 0) {
+export async function couponProducts(couponIds: string[]): Promise<Map<string, string[]>> {
+	const products = new Map<string, string[]>();
+	if (couponIds.length === 0) return products;
+	const rows = (await Database`
+		SELECT coupon, item FROM store_coupon_items WHERE coupon IN ${Database(couponIds)} ORDER BY item ASC
+	`) as { coupon: string; item: string }[];
+	for (const row of rows) products.set(row.coupon, [...(products.get(row.coupon) ?? []), row.item]);
+	return products;
+}
+
+/** The products a coupon is limited to. A limited coupon whose products were all deleted applies to nothing rather than to everything. */
+export async function productsOf(coupon: StoreCouponRow): Promise<CouponProducts> {
+	if (!coupon.limited) return null;
+	return new Set((await couponProducts([coupon.uuid])).get(coupon.uuid) ?? []);
+}
+
+export function limitedTo(coupon: StoreCouponRow, products: Map<string, string[]>): string[] | null {
+	return coupon.limited ? (products.get(coupon.uuid) ?? []) : null;
+}
+
+export function presentCoupon(row: StoreCouponRow, redeemed = 0, products: string[] | null = null) {
 	return {
 		uuid: row.uuid,
 		code: row.code,
@@ -85,6 +121,7 @@ export function presentCoupon(row: StoreCouponRow, redeemed = 0) {
 		uses: row.uses,
 		discount_total: redeemed,
 		note: row.note,
+		products,
 		created: row.created,
 		updated: row.updated,
 	};
@@ -97,11 +134,13 @@ export async function couponByCode(projectId: string, value: unknown): Promise<S
 	return row ?? null;
 }
 
-export function couponIssue(coupon: StoreCouponRow, itemsTotal: number, now: number): CouponIssue | null {
+/** itemsTotal counts only the lines the coupon applies to, and covers is false when the cart has none of its products. */
+export function couponIssue(coupon: StoreCouponRow, itemsTotal: number, now: number, covers = true): CouponIssue | null {
 	if (!coupon.enabled) return "disabled";
 	if (coupon.starts_at !== null && now < coupon.starts_at) return "not_started";
 	if (coupon.ends_at !== null && now >= coupon.ends_at) return "expired";
 	if (coupon.max_uses !== null && coupon.uses >= coupon.max_uses) return "used_up";
+	if (!covers) return "other_products";
 	if (coupon.minimum !== null && itemsTotal < coupon.minimum) return "minimum";
 	return null;
 }

@@ -26,7 +26,7 @@ import { brandImages, draftFor, forgetDomains, imagePath, sellerFor, settingsFor
 import { imagesOf, MAX_PRODUCT_IMAGES, readStoreImage, removeStoreImages, STORE_IMAGE_BODY_LIMIT, storeImage } from "../../store/images";
 import { attributesOf, categoriesOf, descendantsOf } from "../../store/catalog";
 import { cancelOrder, findOrder, isFulfillment, orderItems, presentOrder, type OrderRow } from "../../store/orders";
-import { presentCoupon, readCoupon } from "../../store/coupons";
+import { couponProducts, limitedTo, presentCoupon, readCoupon } from "../../store/coupons";
 import {
 	builtinName,
 	isBuiltinLanguage,
@@ -495,9 +495,10 @@ Server.app.get(`${base}/coupons`, Auth.required(), Permissions.require(Permissio
 		Database`SELECT * FROM store_coupons WHERE project = ${project.uuid} ORDER BY created DESC, uuid ASC` as Promise<StoreCouponRow[]>,
 		couponTotals(project.uuid),
 	]);
+	const products = await couponProducts(rows.map((row) => row.uuid));
 	return Utils.ok(
 		ctx,
-		rows.map((row) => presentCoupon(row, totals.get(row.uuid) ?? 0))
+		rows.map((row) => presentCoupon(row, totals.get(row.uuid) ?? 0, limitedTo(row, products)))
 	);
 });
 
@@ -515,8 +516,15 @@ async function saveCoupon(ctx: Context<AppState>, existing: StoreCouponRow | nul
 	if (!licensed(ctx)) return Utils.fail(ctx, ErrorCode.STORE_LICENSE_REQUIRED);
 
 	const data = await readJson(ctx);
-	const input = data ? readCoupon(data, existing) : null;
+	const existingProducts = existing ? limitedTo(existing, await couponProducts([existing.uuid])) : null;
+	const input = data ? readCoupon(data, existing, existingProducts) : null;
 	if (!input) return Utils.fail(ctx, ErrorCode.INVALID_STORE_COUPON);
+	if (input.products && input.products.length > 0) {
+		const owned = (await Database`
+			SELECT uuid FROM catalog_items WHERE project = ${project.uuid} AND uuid IN ${Database(input.products)}
+		`) as { uuid: string }[];
+		if (owned.length !== input.products.length) return Utils.fail(ctx, ErrorCode.INVALID_STORE_COUPON);
+	}
 	const [taken] = await Database`SELECT uuid FROM store_coupons WHERE project = ${project.uuid} AND code = ${input.code}`;
 	if (taken && taken.uuid !== existing?.uuid) return Utils.fail(ctx, ErrorCode.STORE_COUPON_EXISTS);
 
@@ -526,28 +534,30 @@ async function saveCoupon(ctx: Context<AppState>, existing: StoreCouponRow | nul
 		await Database`
 			UPDATE store_coupons SET code = ${input.code}, kind = ${input.kind}, amount = ${input.amount}, minimum = ${input.minimum},
 				starts_at = ${input.starts_at}, ends_at = ${input.ends_at}, max_uses = ${input.max_uses}, once_per_customer = ${input.once_per_customer ? 1 : 0},
-				enabled = ${input.enabled ? 1 : 0}, note = ${input.note}, updated = ${now}
+				enabled = ${input.enabled ? 1 : 0}, note = ${input.note}, limited = ${input.products ? 1 : 0}, updated = ${now}
 			WHERE uuid = ${uuid}
 		`;
 	} else {
 		await Database`
 			INSERT INTO store_coupons(uuid, project, code, kind, amount, minimum, starts_at, ends_at, max_uses, once_per_customer, enabled, uses, note,
-				created, updated)
+				limited, created, updated)
 			VALUES(${uuid}, ${project.uuid}, ${input.code}, ${input.kind}, ${input.amount}, ${input.minimum}, ${input.starts_at}, ${input.ends_at},
-				${input.max_uses}, ${input.once_per_customer ? 1 : 0}, ${input.enabled ? 1 : 0}, 0, ${input.note}, ${now}, ${now})
+				${input.max_uses}, ${input.once_per_customer ? 1 : 0}, ${input.enabled ? 1 : 0}, 0, ${input.note}, ${input.products ? 1 : 0}, ${now}, ${now})
 		`;
 	}
+	await Database`DELETE FROM store_coupon_items WHERE coupon = ${uuid}`;
+	for (const item of input.products ?? []) await Database`INSERT INTO store_coupon_items(coupon, item) VALUES(${uuid}, ${item})`;
 	await Audit.record(ctx, {
 		project: project.uuid,
 		action: existing ? "store.coupon_updated" : "store.coupon_created",
 		entityType: "store_coupon",
 		entityId: uuid,
-		oldValue: existing ? presentCoupon(existing) : undefined,
+		oldValue: existing ? presentCoupon(existing, 0, existingProducts) : undefined,
 		newValue: input,
 	});
 
 	const [saved] = (await Database`SELECT * FROM store_coupons WHERE uuid = ${uuid}`) as StoreCouponRow[];
-	return Utils.ok(ctx, presentCoupon(saved, (await couponTotals(project.uuid)).get(uuid) ?? 0), existing ? 200 : 201);
+	return Utils.ok(ctx, presentCoupon(saved, (await couponTotals(project.uuid)).get(uuid) ?? 0, input.products), existing ? 200 : 201);
 }
 
 Server.app.post(`${base}/coupons`, Auth.required(), Permissions.require(Permission.ITEM_CREATE), async (ctx) => saveCoupon(ctx, null));

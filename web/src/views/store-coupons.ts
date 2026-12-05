@@ -1,4 +1,4 @@
-import { Api, ApiError, type Project, type StoreCoupon, type StoreCouponInput, type StoreCouponKind } from "../api";
+import { Api, ApiError, type Project, type StoreCoupon, type StoreCouponInput, type StoreCouponKind, type StoreListedProduct } from "../api";
 import { el, emptyState, field, input, select, table } from "../dom";
 import { t, type UiKey } from "../i18n";
 import { can, Permission } from "../access";
@@ -21,6 +21,42 @@ function couponState(coupon: StoreCoupon): { label: string; pill: string } {
 	if (coupon.max_uses !== null && coupon.uses >= coupon.max_uses) return { label: t("store.coupon_used_up"), pill: "overdue" };
 	if (coupon.starts_at !== null && now < coupon.starts_at) return { label: t("store.coupon_scheduled"), pill: "open" };
 	return { label: t("store.coupon_active"), pill: "paid" };
+}
+
+async function storeProducts(project: Project): Promise<StoreListedProduct[]> {
+	return (await Api.storeProducts(project.uuid, { limit: 200 })).products;
+}
+
+/** Picks the products a coupon is limited to: the products in the store, plus any already chosen that left it since. */
+function productPicker(project: Project, chosen: Set<string>): HTMLElement {
+	const list = el("div", { class: "coupon-products" }, el("span", { class: "muted" }, t("ui.loading")));
+	void storeProducts(project)
+		.then((products) => {
+			const shown = products.filter((product) => product.listed || chosen.has(product.uuid));
+			if (shown.length === 0) {
+				list.replaceChildren(el("span", { class: "muted" }, t("store.coupon_products_empty")));
+				return;
+			}
+			list.replaceChildren(
+				...shown.map((product) => {
+					const box = input("checkbox");
+					box.checked = chosen.has(product.uuid);
+					box.addEventListener("change", () => (box.checked ? chosen.add(product.uuid) : chosen.delete(product.uuid)));
+					return el(
+						"label",
+						{ class: "coupon-product" },
+						box,
+						el("span", {}, product.store_name ?? product.name),
+						product.slug ? el("span", { class: "muted mono" }, product.slug) : null
+					);
+				})
+			);
+		})
+		.catch((error) => {
+			list.replaceChildren();
+			reportError(error);
+		});
+	return list;
 }
 
 function randomCode(): string {
@@ -65,6 +101,18 @@ function couponForm(project: Project, existing: StoreCoupon | null, onSaved: () 
 	const enabled = input("checkbox");
 	enabled.checked = existing?.enabled ?? true;
 	const note = input("text", { maxlength: "500", value: existing?.note ?? "" });
+	const scope = select(
+		[
+			{ value: "all", label: t("store.coupon_products_all") },
+			{ value: "some", label: t("store.coupon_products_some") },
+		],
+		existing?.products ? "some" : "all"
+	);
+	const chosen = new Set(existing?.products ?? []);
+	const picker = el("div", { class: "coupon-scope" }, productPicker(project, chosen), el("span", { class: "field-hint" }, t("store.coupon_products_hint")));
+	const syncScope = () => (picker.hidden = scope.value !== "some");
+	scope.addEventListener("change", syncScope);
+	syncScope();
 	const percentField = field(t("store.coupon_percent"), percent);
 	const amountField = field(t("store.coupon_amount", { currency }), amount);
 	const sync = () => {
@@ -83,12 +131,17 @@ function couponForm(project: Project, existing: StoreCoupon | null, onSaved: () 
 			class: "stack",
 			onSubmit: async (event) => {
 				event.preventDefault();
+				const limited = scope.value === "some";
+				if (limited && chosen.size === 0) {
+					toast(t("store.coupon_products_pick"), "error");
+					return;
+				}
 				submit.disabled = true;
-				const chosen = kind.value as StoreCouponKind;
+				const picked = kind.value as StoreCouponKind;
 				const body: StoreCouponInput = {
 					code: code.value.trim().toUpperCase(),
-					kind: chosen,
-					amount: chosen === "percent" ? Math.round(Number(percent.value)) : chosen === "amount" ? toMinorUnits(Number(amount.value), currency) : 0,
+					kind: picked,
+					amount: picked === "percent" ? Math.round(Number(percent.value)) : picked === "amount" ? toMinorUnits(Number(amount.value), currency) : 0,
 					minimum: minimum.value.trim() === "" || Number(minimum.value) <= 0 ? null : toMinorUnits(Number(minimum.value), currency),
 					starts_at: starts.value ? dayStartFromDateInput(starts.value, timezone) : null,
 					ends_at: ends.value ? fromDateInput(ends.value, timezone) + 1000 : null,
@@ -96,6 +149,7 @@ function couponForm(project: Project, existing: StoreCoupon | null, onSaved: () 
 					once_per_customer: once.checked,
 					enabled: enabled.checked,
 					note: note.value.trim() || null,
+					products: limited ? [...chosen] : null,
 				};
 				try {
 					if (existing) await Api.updateStoreCoupon(project.uuid, existing.uuid, body);
@@ -116,6 +170,7 @@ function couponForm(project: Project, existing: StoreCoupon | null, onSaved: () 
 			field(t("store.coupon_kind"), kind)
 		),
 		el("div", { class: "form-grid" }, percentField, amountField, field(t("store.coupon_minimum", { currency }), minimum, t("forms.optional"))),
+		field(t("store.coupon_products"), el("div", { class: "coupon-scope" }, scope, picker)),
 		el(
 			"div",
 			{ class: "form-grid" },
@@ -146,6 +201,19 @@ export async function storeCouponsView(uuid: string): Promise<HTMLElement> {
 
 		const load = async () => {
 			const coupons = await Api.storeCoupons(uuid);
+			const names = new Map<string, string>();
+			if (coupons.some((coupon) => coupon.products !== null)) {
+				for (const product of await storeProducts(project)) names.set(product.uuid, product.store_name ?? product.name);
+			}
+			const scopeOf = (coupon: StoreCoupon) => {
+				if (coupon.products === null) return null;
+				const known = coupon.products.map((product) => names.get(product)).filter((name): name is string => name !== undefined);
+				return el(
+					"div",
+					{ class: "muted" },
+					known.length > 0 ? t("store.coupon_products_short", { products: known.join(", ") }) : t("store.coupon_products_gone")
+				);
+			};
 			if (coupons.length === 0) {
 				body.replaceChildren(
 					emptyState(
@@ -181,7 +249,8 @@ export async function storeCouponsView(uuid: string): Promise<HTMLElement> {
 								couponValue(coupon, project.currency),
 								coupon.minimum
 									? el("div", { class: "muted" }, t("store.coupon_minimum_short", { amount: formatMoney(coupon.minimum, project.currency) }))
-									: null
+									: null,
+								scopeOf(coupon)
 							),
 							el(
 								"td",

@@ -104,6 +104,8 @@ export interface StoreCoupon {
 	uses: number;
 	discount_total: number;
 	note: string | null;
+	/** The products the coupon is limited to, or null when it applies to every product. */
+	products: string[] | null;
 	created: number;
 	updated: number;
 }

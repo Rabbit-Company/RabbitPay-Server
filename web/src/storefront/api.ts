@@ -134,7 +134,7 @@ export interface QuoteLine {
 	issue: "unavailable" | "insufficient" | "configuration" | null;
 }
 
-export type CouponIssue = "unknown" | "disabled" | "not_started" | "expired" | "used_up" | "minimum" | "not_applicable";
+export type CouponIssue = "unknown" | "disabled" | "not_started" | "expired" | "used_up" | "other_products" | "minimum" | "not_applicable";
 
 export type ShippingChoice = StoreShippingOption & { cost: number };
 

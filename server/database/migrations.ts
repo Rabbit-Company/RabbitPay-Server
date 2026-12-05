@@ -780,6 +780,24 @@ export const MIGRATIONS: Migration[] = [
 			]);
 		},
 	},
+	{
+		version: 67,
+		name: "store coupon products",
+		up: async (sql, dialect) => {
+			const types = schemaTypes(dialect);
+			await run(sql, dialect, [
+				`ALTER TABLE store_coupons ADD COLUMN limited ${types.flag} NOT NULL DEFAULT 0 CHECK (limited IN (0, 1))`,
+				`CREATE TABLE IF NOT EXISTS store_coupon_items(
+					coupon ${types.text("coupon")} NOT NULL,
+					item ${types.text("item")} NOT NULL,
+					PRIMARY KEY (coupon, item),
+					FOREIGN KEY (coupon) REFERENCES store_coupons(uuid) ON DELETE CASCADE,
+					FOREIGN KEY (item) REFERENCES catalog_items(uuid) ON DELETE CASCADE
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_store_coupon_items_item ON store_coupon_items(item)`,
+			]);
+		},
+	},
 ];
 
 export class SchemaTooNew extends Error {

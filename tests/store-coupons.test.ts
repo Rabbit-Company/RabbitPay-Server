@@ -207,4 +207,44 @@ describe("store coupons", () => {
 		expect((await call("DELETE", `${coupons}/${off.data.uuid}`, ownerToken)).error).toBe(0);
 		await Database`UPDATE store_products SET stock = 1 WHERE item = ${gpu}`;
 	});
+
+	test("limits a coupon to some products and counts its minimum and discount on those alone", async () => {
+		const coupons = `${base()}/store/coupons`;
+		const rules = { code: "GIFT20", kind: "percent", amount: 20, minimum: 10000 };
+		expect((await call("POST", coupons, ownerToken, { ...rules, products: [] })).error).toBe(1227);
+		expect((await call("POST", coupons, ownerToken, { ...rules, products: ["gift-card"] })).error).toBe(1227);
+		expect((await call("POST", coupons, ownerToken, { ...rules, products: [crypto.randomUUID()] })).error).toBe(1227);
+		const created = await call("POST", coupons, ownerToken, { ...rules, products: [giftCard, giftCard] });
+		expect(created.status).toBe(201);
+		expect(created.data.products).toEqual([giftCard]);
+
+		const quote = (gifts: number) =>
+			call("POST", `/store/${slug}/quote`, undefined, {
+				lines: [{ product: gpu, quantity: 1 }, ...(gifts > 0 ? [{ product: giftCard, quantity: gifts }] : [])],
+				coupon: "GIFT20",
+			});
+		expect((await quote(0)).data).toMatchObject({ coupon: null, coupon_issue: "other_products", discount_amount: 0 });
+		// The GPU alone is well over the minimum, but only the gift cards count towards it.
+		expect((await quote(1)).data).toMatchObject({ coupon: null, coupon_issue: "minimum" });
+		const two = (await quote(2)).data;
+		expect(two).toMatchObject({ coupon_issue: null, discount_amount: 2000, total: 36600 + 10000 - 2000 });
+
+		const patched = await call("PATCH", `${coupons}/${created.data.uuid}`, ownerToken, { note: "Gift cards only" });
+		expect(patched.data.products).toEqual([giftCard]);
+		const listed = (await call("GET", coupons, ownerToken)).data.find((coupon: { code: string }) => coupon.code === "GIFT20");
+		expect(listed.products).toEqual([giftCard]);
+
+		const everything = await call("PATCH", `${coupons}/${created.data.uuid}`, ownerToken, { products: null });
+		expect(everything.data.products).toBeNull();
+		expect((await quote(0)).data).toMatchObject({ coupon_issue: null, discount_amount: 7320 });
+
+		// Once its products are gone a limited coupon applies to nothing, not to the whole store.
+		await call("PATCH", `${coupons}/${created.data.uuid}`, ownerToken, { products: [giftCard] });
+		await Database`DELETE FROM store_coupon_items WHERE coupon = ${created.data.uuid}`;
+		expect((await quote(2)).data).toMatchObject({ coupon: null, coupon_issue: "other_products" });
+		const emptied = (await call("GET", coupons, ownerToken)).data.find((coupon: { code: string }) => coupon.code === "GIFT20");
+		expect(emptied.products).toEqual([]);
+
+		expect((await call("DELETE", `${coupons}/${created.data.uuid}`, ownerToken)).error).toBe(0);
+	});
 });
