@@ -11,8 +11,32 @@
 		return window.location.origin;
 	})();
 
-	function payUrl(invoice) {
-		return origin + "/pay/" + encodeURIComponent(invoice) + "?embed=1";
+	var THEMES = { light: true, dark: true, auto: true };
+
+	function themeQuery(theme) {
+		if (!theme) return "";
+		if (!THEMES[theme]) throw new Error('RabbitPay: theme must be "light", "dark" or "auto"');
+		return "theme=" + theme;
+	}
+
+	function payUrl(invoice, theme) {
+		var themed = themeQuery(theme);
+		return origin + "/pay/" + encodeURIComponent(invoice) + "?embed=1" + (themed ? "&" + themed : "");
+	}
+
+	var SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+	function buyUrl(settings) {
+		if (!settings.product || !SLUG.test(settings.product)) throw new Error('RabbitPay: a product web address such as "my-product" is required');
+		if (settings.store && !SLUG.test(settings.store)) throw new Error('RabbitPay: the store must be its web address, such as "my-store"');
+
+		var path = (settings.store ? "/shop/" + settings.store : "") + "/embed/" + settings.product;
+		var query = [];
+		var quantity = Number(settings.quantity);
+		if (Number.isInteger(quantity) && quantity > 1) query.push("quantity=" + quantity);
+		if (settings.language) query.push("lang=" + encodeURIComponent(settings.language));
+		if (settings.theme) query.push(themeQuery(settings.theme));
+		return origin + path + (query.length ? "?" + query.join("&") : "");
 	}
 
 	function styleOnce() {
@@ -23,6 +47,7 @@
 		style.textContent = [
 			".rabbitpay-overlay{position:fixed;inset:0;background:rgba(10,12,16,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:2147483000}",
 			".rabbitpay-frame{width:100%;max-width:460px;height:min(760px,92vh);border:0;border-radius:14px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.3)}",
+			".rabbitpay-frame-wide{max-width:540px;height:min(860px,94vh)}",
 			".rabbitpay-close{position:absolute;top:14px;right:18px;font:inherit;font-size:28px;line-height:1;background:none;border:0;color:#fff;cursor:pointer}",
 			".rabbitpay-button{display:inline-flex;align-items:center;gap:.4rem;padding:.6rem 1.1rem;border-radius:8px;border:0;background:#4f46e5;color:#fff;font:inherit;font-weight:600;cursor:pointer}",
 		].join("");
@@ -31,22 +56,38 @@
 
 	function open(invoice, options) {
 		if (!invoice) throw new Error("RabbitPay: an invoice id is required");
+		var settings = options || {};
+		return overlayFor(payUrl(invoice, settings.theme), "Payment", false, settings);
+	}
+
+	function buy(options) {
+		var settings = options || {};
+		var closeOnPaid = settings.closeOnPaid === true;
+		var merged = {};
+		for (var key in settings) merged[key] = settings[key];
+		merged.closeOnPaid = closeOnPaid;
+		return overlayFor(buyUrl(settings), "Checkout", true, merged);
+	}
+
+	function overlayFor(url, title, wide, settings) {
 		styleOnce();
 
-		var settings = options || {};
 		var overlay = document.createElement("div");
 		overlay.className = "rabbitpay-overlay";
 
 		var frame = document.createElement("iframe");
-		frame.className = "rabbitpay-frame";
-		frame.src = payUrl(invoice);
-		frame.setAttribute("title", "Payment");
+		frame.className = wide ? "rabbitpay-frame rabbitpay-frame-wide" : "rabbitpay-frame";
+		frame.src = url;
+		frame.setAttribute("title", title);
 		frame.setAttribute("allow", "clipboard-write");
 
 		var close = document.createElement("button");
 		close.className = "rabbitpay-close";
 		close.setAttribute("aria-label", "Close");
 		close.innerHTML = "&times;";
+
+		var trusted = origin;
+		var readySeen = false;
 
 		function shut(reason) {
 			if (!overlay.parentNode) return;
@@ -61,7 +102,24 @@
 		}
 
 		function onMessage(event) {
-			if (event.origin !== origin || !event.data || event.data.source !== "rabbitpay") return;
+			if (event.source !== frame.contentWindow || !event.data || event.data.source !== "rabbitpay") return;
+
+			// A store on its own domain answers there, so the checkout's first message names the origin to trust.
+			if (event.data.type === "ready" && !readySeen) {
+				readySeen = true;
+				trusted = event.origin;
+				return;
+			}
+			if (event.origin !== trusted && event.origin !== origin) return;
+
+			if (event.data.type === "ordered" && typeof settings.onOrder === "function") {
+				settings.onOrder({
+					invoice: event.data.invoice,
+					reference: event.data.reference,
+					total_amount: event.data.total_amount,
+					currency: event.data.currency,
+				});
+			}
 
 			if (event.data.type === "paid") {
 				if (typeof settings.onPaid === "function") settings.onPaid(event.data.invoice);
@@ -87,29 +145,44 @@
 	}
 
 	function mount(element) {
+		if (element.getAttribute("data-rabbitpay-ready")) return;
+
 		var invoice = element.getAttribute("data-rabbitpay-invoice");
-		if (!invoice || element.getAttribute("data-rabbitpay-ready")) return;
+		var product = element.getAttribute("data-rabbitpay-product");
+		if (!invoice && !product) return;
 
 		element.setAttribute("data-rabbitpay-ready", "1");
+		styleOnce();
 
-		var label = element.getAttribute("data-rabbitpay-label") || "Pay now";
+		var label = element.getAttribute("data-rabbitpay-label") || (invoice ? "Pay now" : "Buy now");
 		var button = document.createElement("button");
 		button.type = "button";
 		button.className = "rabbitpay-button";
 		button.textContent = label;
 		button.addEventListener("click", function () {
-			open(invoice, {});
+			var theme = element.getAttribute("data-rabbitpay-theme") || undefined;
+			if (invoice) {
+				open(invoice, { theme: theme });
+				return;
+			}
+			buy({
+				store: element.getAttribute("data-rabbitpay-store") || undefined,
+				product: product,
+				quantity: element.getAttribute("data-rabbitpay-quantity") || undefined,
+				language: element.getAttribute("data-rabbitpay-language") || undefined,
+				theme: theme,
+			});
 		});
 
 		element.appendChild(button);
 	}
 
 	function scan() {
-		var targets = document.querySelectorAll("[data-rabbitpay-invoice]");
+		var targets = document.querySelectorAll("[data-rabbitpay-invoice], [data-rabbitpay-product]");
 		for (var index = 0; index < targets.length; index++) mount(targets[index]);
 	}
 
-	window.RabbitPay = { open: open, scan: scan, origin: origin };
+	window.RabbitPay = { open: open, buy: buy, scan: scan, origin: origin };
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scan);
 	else scan();

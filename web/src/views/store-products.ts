@@ -49,9 +49,48 @@ function categoryOptions(categories: StoreCategory[], emptyLabel: string, exclud
 	return options;
 }
 
-function statusPill(listed: boolean, published: boolean): HTMLElement {
+function statusPill(listed: boolean, published: boolean, embedOnly: boolean): HTMLElement {
 	if (!listed) return el("span", { class: "pill pill-draft" }, t("store.status_unlisted"));
-	return published ? el("span", { class: "pill pill-active" }, t("store.status_published")) : el("span", { class: "pill pill-open" }, t("store.status_hidden"));
+	if (!published) return el("span", { class: "pill pill-open" }, t("store.status_hidden"));
+	return embedOnly
+		? el("span", { class: "pill pill-active" }, t("store.status_embed"))
+		: el("span", { class: "pill pill-active" }, t("store.status_published"));
+}
+
+type Visibility = "store" | "embed" | "hidden";
+
+function embedBlock(state: StoreState, product: string): HTMLElement {
+	const code = el("textarea", { class: "mono", rows: "3" }) as HTMLTextAreaElement;
+	code.readOnly = true;
+	code.value = embedSnippet(state, product);
+	const copy = el(
+		"button",
+		{
+			class: "button ghost small",
+			type: "button",
+			onClick: async () => {
+				try {
+					await navigator.clipboard.writeText(code.value);
+					toast(t("store.embed_copied"), "success");
+				} catch (error) {
+					reportError(error);
+				}
+			},
+		},
+		t("store.embed_copy")
+	);
+	return el(
+		"div",
+		{ class: "stack" },
+		field(t("store.embed_code"), code, state.config.embed_origins.length ? t("store.embed_code_hint") : t("store.embed_code_no_sites")),
+		copy
+	);
+}
+
+function embedSnippet(state: StoreState, product: string): string {
+	const origin = state.domain_url ?? new URL(state.url).origin;
+	const store = state.domain_url ? "" : ` data-rabbitpay-store="${state.slug}"`;
+	return `<div${store} data-rabbitpay-product="${product}"></div>\n<script src="${origin}/embed.js"></script>`;
 }
 
 export async function storeProductsView(uuid: string): Promise<HTMLElement> {
@@ -63,6 +102,7 @@ export async function storeProductsView(uuid: string): Promise<HTMLElement> {
 			[
 				{ value: "", label: t("store.filter_all") },
 				{ value: "published", label: t("store.status_published") },
+				{ value: "embed", label: t("store.status_embed") },
 				{ value: "draft", label: t("store.status_hidden") },
 				{ value: "unlisted", label: t("store.status_unlisted") },
 			],
@@ -129,7 +169,7 @@ export async function storeProductsView(uuid: string): Promise<HTMLElement> {
 								el(
 									"td",
 									{},
-									statusPill(product.listed, product.published),
+									statusPill(product.listed, product.published, product.embed_only),
 									product.featured ? el("span", { class: "pill pill-paid" }, t("store.featured_short")) : null
 								),
 								el(
@@ -432,8 +472,15 @@ function productEditor(
 	const editable = can(project, Permission.ITEM_EDIT);
 	const currency = item.currency;
 
-	const published = input("checkbox");
-	published.checked = details.listed ? details.published : true;
+	const visibility = select(
+		[
+			{ value: "store", label: t("store.visibility_store") },
+			{ value: "embed", label: t("store.visibility_embed") },
+			{ value: "hidden", label: t("store.visibility_hidden") },
+		],
+		!details.listed ? "store" : !details.published ? "hidden" : details.embed_only ? "embed" : "store"
+	);
+	const chosen = () => visibility.value as Visibility;
 	const featured = input("checkbox");
 	featured.checked = details.featured;
 	const slug = input("text", { value: details.slug, required: true, maxlength: "80" });
@@ -518,7 +565,8 @@ function productEditor(
 					await Api.saveStoreProduct(uuid, item.uuid, {
 						name: storeName.value.trim() || null,
 						slug: slug.value.trim(),
-						published: published.checked,
+						published: chosen() !== "hidden",
+						embed_only: chosen() === "embed",
 						featured: featured.checked,
 						category: category.value || null,
 						summary: summary.value.trim() || null,
@@ -582,12 +630,13 @@ function productEditor(
 				"section",
 				{ class: "card stack" },
 				el("h2", {}, t("store.visibility")),
-				el("label", { class: "switch" }, published, el("span", {}, t("store.published"))),
+				field(t("store.visibility_label"), visibility, t("store.visibility_hint")),
 				el("label", { class: "switch" }, featured, el("span", {}, t("store.featured"))),
 				field(t("store.category"), category),
 				field(t("store.product_slug"), slug),
 				field(t("store.sort_order"), sortOrder, t("store.sort_order_hint")),
-				storeLink ? el("a", { href: storeLink, target: "_blank", rel: "noopener" }, t("store.view_in_store")) : null
+				storeLink ? el("a", { href: storeLink, target: "_blank", rel: "noopener" }, t("store.view_in_store")) : null,
+				details.listed && details.published ? embedBlock(state, details.slug) : null
 			),
 			el(
 				"section",
@@ -644,7 +693,7 @@ function productEditor(
 				el("h2", {}, item.name),
 				el("p", { class: "muted" }, item.sku ?? "")
 			),
-			statusPill(details.listed, details.published)
+			statusPill(details.listed, details.published, details.embed_only)
 		),
 		form
 	);

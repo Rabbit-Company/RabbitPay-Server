@@ -133,6 +133,7 @@ export interface StoreListedProduct {
 	listed: boolean;
 	slug: string | null;
 	published: boolean;
+	embed_only: boolean;
 	featured: boolean;
 	category: string | null;
 	summary: string | null;
@@ -172,6 +173,7 @@ export interface StoreProductDetails {
 	name: string | null;
 	slug: string;
 	published: boolean;
+	embed_only: boolean;
 	featured: boolean;
 	category: string | null;
 	summary: string | null;

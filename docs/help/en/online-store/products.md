@@ -28,7 +28,7 @@ If the store has more languages, each one has its own tab. See [Translations](on
 
 On the right:
 
-- **For sale in the store** shows the product to customers. Switch it off to hide it without losing anything.
+- **Where it is sold**: **In the store** shows the product to customers. **Embed only** sells it only through a buy button on your own site, see [Sell on your own site](online-store/products#sell-on-your-own-site). **Hidden** takes it off sale without losing anything.
 - **Feature on the home page** puts it on the home page.
 - **Category** and **Web address**.
 - **Was price** shows a crossed out older price next to the real one.
@@ -60,3 +60,15 @@ Press **Save** after every change.
 Filter the list by **For sale**, by category or by search. The list shows the price customers pay, the stock and whether a product is featured.
 
 ![The products in the store](https://cdn.rabbitpay.net/help/en/dark/online-store/products/published.webp)
+
+## Sell on your own site
+
+You can sell a product from your own website, with a buy button that opens the checkout on top of your page. Buyers never leave your site, and everything else works as in the store: prices with VAT, coupons, stock, your terms and the emails with keys.
+
+1. Open **Store** > **Settings** and add your site under **Sites allowed to embed**, for example `https://example.com`. Press **Save**.
+2. Open the product and choose **Embed only** under **Where it is sold** if it should not show in the store, or keep **In the store** to sell it in both places. Press **Save**.
+3. Press **Copy embed code** and paste the code into your site where the button should be.
+
+Buyers confirm their email with a 6-digit code instead of a link, so the checkout stays open. Card and PayPal payments open in a new tab and the checkout updates by itself once the payment arrives.
+
+The checkout uses the store's color scheme. To match a dark or light site, add `data-rabbitpay-theme="dark"` or `data-rabbitpay-theme="light"` to the copied code, or `auto` to follow the buyer's device.

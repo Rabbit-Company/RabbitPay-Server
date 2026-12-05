@@ -14,7 +14,7 @@ import type { ProjectRow, StoreSettingsRow } from "../database/models";
 
 const SITEMAP_LIMIT = 50000;
 const STORE_ROUTE = /^\/(c|p|page)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
-const STORE_PAGE = /^\/(?:(?:c|p|page)\/[a-z0-9]+(?:-[a-z0-9]+)*|search|cart|checkout|order\/[^/]+|account|sign-in)\/?$/;
+const STORE_PAGE = /^\/(?:(?:c|p|page|embed)\/[a-z0-9]+(?:-[a-z0-9]+)*|search|cart|checkout|order\/[^/]+|account|sign-in)\/?$/;
 
 const SCHEMA_AVAILABILITY: Record<Availability, string> = {
 	in_stock: "https://schema.org/InStock",
@@ -23,7 +23,7 @@ const SCHEMA_AVAILABILITY: Record<Availability, string> = {
 	out_of_stock: "https://schema.org/OutOfStock",
 };
 
-export const STORE_PRIVATE_PATHS = ["/cart", "/checkout", "/order/", "/account", "/search", "/sign-in"];
+export const STORE_PRIVATE_PATHS = ["/cart", "/checkout", "/order/", "/account", "/search", "/sign-in", "/embed/"];
 
 export interface Alternate {
 	language: string;
@@ -138,7 +138,7 @@ export async function storePageMeta(store: LoadedStore, path: string, requested:
 	const listed = (target: string, fields: Partial<StorePageMeta>): StorePageMeta => ({
 		...plain,
 		...fields,
-		indexable: store.config.indexable,
+		indexable: store.config.indexable && fields.indexable !== false,
 		url: pageUrl(store, target, language),
 		alternates: alternatesOf(store, target, codes),
 	});
@@ -173,6 +173,7 @@ export async function storePageMeta(store: LoadedStore, path: string, requested:
 	const price = { amount: decimal(card!.price, card!.currency), currency: card!.currency };
 
 	return listed(`/p/${slug}`, {
+		...(Number(found.embed_only) === 1 ? { indexable: false } : {}),
 		title: `${row.name} | ${config.name}`,
 		description: description ?? plain.description,
 		image: pictures[0] ?? plain.image,
@@ -211,7 +212,7 @@ export async function storeSitemap(store: LoadedStore): Promise<string | null> {
 		Database`
 			SELECT sp.slug, sp.store_category, sp.updated, c.updated AS item_updated
 			FROM store_products sp JOIN catalog_items c ON c.uuid = sp.item
-			WHERE sp.project = ${projectId} AND sp.published = 1 AND c.archived = 0
+			WHERE sp.project = ${projectId} AND sp.published = 1 AND sp.embed_only = 0 AND c.archived = 0
 			ORDER BY sp.featured DESC, sp.sort_order ASC, sp.created DESC
 		` as Promise<{ slug: string; store_category: string | null; updated: number; item_updated: number }[]>,
 	]);

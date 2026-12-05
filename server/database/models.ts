@@ -879,6 +879,7 @@ export interface StoreProductRow {
 	slug: string;
 	name: string | null;
 	published: number;
+	embed_only: number;
 	featured: number;
 	summary: string | null;
 	description: string | null;

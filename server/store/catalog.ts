@@ -70,7 +70,7 @@ function availableColumn(sql: SQL) {
 
 function selectProducts(sql: SQL) {
 	return sql`
-		SELECT c.*, sp.name AS store_name, sp.store_category, sp.slug, sp.published, sp.featured, sp.summary, sp.description, sp.compare_price, sp.stock,
+		SELECT c.*, sp.name AS store_name, sp.store_category, sp.slug, sp.published, sp.embed_only, sp.featured, sp.summary, sp.description, sp.compare_price, sp.stock,
 			sp.allow_backorder, sp.delivery_min_days, sp.delivery_max_days, sp.restock_at, sp.sort_order AS store_sort, sp.created AS store_created,
 			${availableColumn(sql)} AS available
 		FROM store_products sp JOIN catalog_items c ON c.uuid = sp.item
@@ -121,7 +121,7 @@ function baseFilter(sql: SQL, projectId: string, query: Pick<ProductQuery, "cate
 			: sql`AND (${textLike(sql, sql`COALESCE(sp.name, c.name)`, patterns)} OR ${textLike(sql, sql`sp.summary`, patterns)} OR ${textLike(sql, sql`c.sku`, patterns)}
 				OR c.uuid IN (SELECT a.item FROM store_attributes a WHERE a.project = ${projectId} AND ${textLike(sql, sql`a.attribute_value`, patterns)})
 				${translatedSearch(sql, projectId, query.language, patterns)})`;
-	return sql`sp.project = ${projectId} AND sp.published = 1 AND c.archived = 0 ${category} ${search}`;
+	return sql`sp.project = ${projectId} AND sp.published = 1 AND sp.embed_only = 0 AND c.archived = 0 ${category} ${search}`;
 }
 
 function translatedSearch(sql: SQL, projectId: string, language: string | null, patterns: string[]) {

@@ -406,10 +406,18 @@ Drop the script in and mark an element with the invoice you want paid:
 ```
 
 That renders a button which opens the payment page in an overlay, so the customer
-never leaves your site. To drive it yourself:
+never leaves your site. The payment page can be framed by any site only when it
+is opened with `?embed=1`, as the script does. Card and PayPal payments continue
+in a new tab, since they refuse to run inside a frame, and the overlay updates
+once the payment arrives. To sell a store product from your site instead of an
+invoice you already raised, see
+[Selling on your own site](online-store.md#selling-on-your-own-site). Add
+`data-rabbitpay-theme` set to `light`, `dark` or `auto` to pick the look of the
+payment page. To drive it yourself:
 
 ```js
 RabbitPay.open("4f2c...-...", {
+	theme: "dark",
 	onPaid: function (invoice) {
 		console.log("paid", invoice);
 	},

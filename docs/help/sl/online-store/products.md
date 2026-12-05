@@ -28,7 +28,7 @@ Pod **Stran izdelka**:
 
 Na desni:
 
-- **Naprodaj v trgovini** pokaže izdelek kupcem. Izklopite ga, da ga skrijete, ne da bi kaj izgubili.
+- **Kje se prodaja**: **V trgovini** pokaže izdelek kupcem. **Samo vdelano** ga prodaja samo prek gumba za nakup na vaši spletni strani, glejte [Prodaja na vaši spletni strani](online-store/products#prodaja-na-vasi-spletni-strani). **Skrito** ga umakne iz prodaje, ne da bi kaj izgubili.
 - **Izpostavi na domači strani** ga postavi na domačo stran.
 - **Kategorija** in **Spletni naslov**.
 - **Prejšnja cena** pokaže prečrtano starejšo ceno ob pravi.
@@ -60,3 +60,15 @@ Po vsaki spremembi pritisnite **Shrani**.
 Seznam filtrirajte po **Naprodaj**, po kategoriji ali z iskanjem. Seznam kaže ceno, ki jo plača kupec, zalogo in ali je izdelek izpostavljen.
 
 ![Izdelki v trgovini](https://cdn.rabbitpay.net/help/sl/dark/online-store/products/published.webp)
+
+## Prodaja na vaši spletni strani
+
+Izdelek lahko prodajate na svoji spletni strani z gumbom za nakup, ki odpre blagajno nad vašo stranjo. Kupci vaše strani ne zapustijo, vse ostalo pa deluje kot v trgovini: cene z DDV, kuponi, zaloga, vaši pogoji in e-pošta s ključi.
+
+1. Odprite **Trgovina** > **Nastavitve** in pod **Strani, ki lahko vdelajo trgovino** dodajte svojo stran, na primer `https://example.com`. Pritisnite **Shrani**.
+2. Odprite izdelek in pod **Kje se prodaja** izberite **Samo vdelano**, če ne sme biti viden v trgovini, ali pustite **V trgovini**, da ga prodajate na obeh mestih. Pritisnite **Shrani**.
+3. Pritisnite **Kopiraj kodo za vdelavo** in kodo prilepite na mesto na svoji strani, kjer naj bo gumb.
+
+Kupci svoj e-poštni naslov potrdijo s 6-mestno kodo namesto s povezavo, zato blagajna ostane odprta. Plačila s kartico in PayPal se odprejo v novem zavihku, blagajna pa se sama posodobi, ko plačilo prispe.
+
+Blagajna uporablja barvno shemo trgovine. Da se ujema s temno ali svetlo stranjo, v kopirano kodo dodajte `data-rabbitpay-theme="dark"` ali `data-rabbitpay-theme="light"`, ali `auto`, da sledi napravi kupca.

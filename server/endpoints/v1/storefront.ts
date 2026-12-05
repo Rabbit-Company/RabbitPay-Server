@@ -113,7 +113,7 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 		categoriesOf(store.project.uuid),
 		Database`
 			SELECT sp.store_category AS category, COUNT(*) AS count FROM store_products sp JOIN catalog_items c ON c.uuid = sp.item
-			WHERE sp.project = ${store.project.uuid} AND sp.published = 1 AND c.archived = 0 GROUP BY sp.store_category
+			WHERE sp.project = ${store.project.uuid} AND sp.published = 1 AND sp.embed_only = 0 AND c.archived = 0 GROUP BY sp.store_category
 		` as Promise<{ category: string | null; count: number }[]>,
 		brandImages(store.project.uuid),
 		availableFor(store.project.uuid),

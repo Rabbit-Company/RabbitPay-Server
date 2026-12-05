@@ -768,6 +768,18 @@ export const MIGRATIONS: Migration[] = [
 			]);
 		},
 	},
+	{
+		version: 66,
+		name: "store embeds",
+		up: async (sql, dialect) => {
+			const types = schemaTypes(dialect);
+			await run(sql, dialect, [
+				`ALTER TABLE store_products ADD COLUMN embed_only ${types.flag} NOT NULL DEFAULT 0 CHECK (embed_only IN (0, 1))`,
+				`ALTER TABLE customer_login_links ADD COLUMN code_hash ${types.text("token_hash")}`,
+				`ALTER TABLE customer_login_links ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0`,
+			]);
+		},
+	},
 ];
 
 export class SchemaTooNew extends Error {

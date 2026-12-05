@@ -576,6 +576,7 @@ type ListedProduct = CatalogItemRow & {
 	store_slug: string | null;
 	store_name: string | null;
 	published: number | null;
+	embed_only: number | null;
 	featured: number | null;
 	store_category: string | null;
 	stock: number | null;
@@ -595,19 +596,21 @@ Server.app.get(`${base}/products`, Auth.required(), Permissions.require(Permissi
 
 	const statusFilter =
 		status === "published"
-			? Database`AND sp.published = 1`
-			: status === "draft"
-				? Database`AND sp.item IS NOT NULL AND sp.published = 0`
-				: status === "unlisted"
-					? Database`AND sp.item IS NULL`
-					: Database``;
+			? Database`AND sp.published = 1 AND sp.embed_only = 0`
+			: status === "embed"
+				? Database`AND sp.published = 1 AND sp.embed_only = 1`
+				: status === "draft"
+					? Database`AND sp.item IS NOT NULL AND sp.published = 0`
+					: status === "unlisted"
+						? Database`AND sp.item IS NULL`
+						: Database``;
 	const categoryFilter =
 		category === null ? Database`` : category === "none" ? Database`AND sp.store_category IS NULL` : Database`AND sp.store_category = ${category}`;
 	const where = Database`c.project = ${project.uuid} AND c.archived = 0
 		AND ${textSearch(Database, search ?? "", [Database`c.name`, Database`c.sku`])} ${statusFilter} ${categoryFilter}`;
 
 	const rows = (await Database`
-		SELECT c.*, sp.slug AS store_slug, sp.name AS store_name, sp.published, sp.featured, sp.store_category, sp.summary,
+		SELECT c.*, sp.slug AS store_slug, sp.name AS store_name, sp.published, sp.embed_only, sp.featured, sp.store_category, sp.summary,
 			CASE WHEN c.license IS NOT NULL THEN NULL
 				WHEN c.delivers_keys = 1 THEN (SELECT COUNT(*) FROM item_keys k WHERE k.item = c.uuid AND k.status = 'available')
 				WHEN c.stock_kind IS NOT NULL THEN ${sellableUnits(Database)}
@@ -637,6 +640,7 @@ Server.app.get(`${base}/products`, Auth.required(), Permissions.require(Permissi
 			listed: Boolean(row.has_store),
 			slug: row.store_slug,
 			published: Boolean(row.published),
+			embed_only: Boolean(row.embed_only),
 			featured: Boolean(row.featured),
 			category: row.store_category,
 			summary: row.summary,
@@ -710,6 +714,7 @@ async function productState(project: ProjectRow, item: CatalogItemRow) {
 		name: product?.name ?? null,
 		slug,
 		published: Boolean(product?.published),
+		embed_only: Boolean(product?.embed_only),
 		featured: Boolean(product?.featured),
 		category: product?.store_category ?? null,
 		summary: product?.summary ?? item.description ?? null,
@@ -737,6 +742,7 @@ interface ProductInput {
 	name: string | null;
 	slug: string;
 	published: boolean;
+	embed_only: boolean;
 	featured: boolean;
 	category: string | null;
 	summary: string | null;
@@ -759,6 +765,7 @@ function optionalWhole(value: unknown, max: number): number | null | undefined {
 function readProduct(data: Record<string, unknown>): ProductInput | null {
 	if (!isSlug(data.slug, 80)) return null;
 	if (typeof data.published !== "boolean" || typeof data.featured !== "boolean" || typeof data.allow_backorder !== "boolean") return null;
+	if (data.embed_only !== undefined && typeof data.embed_only !== "boolean") return null;
 	const category = data.category === null || data.category === undefined || data.category === "" ? null : data.category;
 	if (category !== null && !Validate.uuid(category as string)) return null;
 	if (!Validate.optionalText(data.summary, 300) || !Validate.optionalText(data.description, MAX_MARKDOWN_LENGTH)) return null;
@@ -790,6 +797,7 @@ function readProduct(data: Record<string, unknown>): ProductInput | null {
 		name: text(data.name),
 		slug: data.slug,
 		published: data.published,
+		embed_only: data.embed_only === true,
 		featured: data.featured,
 		category: category as string | null,
 		summary: text(data.summary),
@@ -831,16 +839,16 @@ Server.app.put(`${base}/products/:item`, Auth.required(), Permissions.require(Pe
 		if (existing) {
 			await tx`
 				UPDATE store_products SET name = ${input.name}, store_category = ${input.category}, slug = ${input.slug}, published = ${input.published ? 1 : 0},
-					featured = ${input.featured ? 1 : 0}, summary = ${input.summary}, description = ${input.description}, compare_price = ${input.compare_price},
+					embed_only = ${input.embed_only ? 1 : 0}, featured = ${input.featured ? 1 : 0}, summary = ${input.summary}, description = ${input.description}, compare_price = ${input.compare_price},
 					stock = ${stock}, allow_backorder = ${input.allow_backorder ? 1 : 0}, delivery_min_days = ${input.delivery_min_days},
 					delivery_max_days = ${input.delivery_max_days}, restock_at = ${input.restock_at}, sort_order = ${input.sort_order}, updated = ${now}
 				WHERE item = ${item.uuid}
 			`;
 		} else {
 			await tx`
-				INSERT INTO store_products(item, project, name, store_category, slug, published, featured, summary, description, compare_price, stock,
+				INSERT INTO store_products(item, project, name, store_category, slug, published, embed_only, featured, summary, description, compare_price, stock,
 					allow_backorder, delivery_min_days, delivery_max_days, restock_at, sort_order, created, updated)
-				VALUES(${item.uuid}, ${project.uuid}, ${input.name}, ${input.category}, ${input.slug}, ${input.published ? 1 : 0}, ${input.featured ? 1 : 0},
+				VALUES(${item.uuid}, ${project.uuid}, ${input.name}, ${input.category}, ${input.slug}, ${input.published ? 1 : 0}, ${input.embed_only ? 1 : 0}, ${input.featured ? 1 : 0},
 					${input.summary}, ${input.description}, ${input.compare_price}, ${stock}, ${input.allow_backorder ? 1 : 0}, ${input.delivery_min_days},
 					${input.delivery_max_days}, ${input.restock_at}, ${input.sort_order}, ${now}, ${now})
 			`;
@@ -860,7 +868,7 @@ Server.app.put(`${base}/products/:item`, Auth.required(), Permissions.require(Pe
 		action: existing ? "store.product_updated" : "store.product_listed",
 		entityType: "item",
 		entityId: item.uuid,
-		newValue: { slug: input.slug, published: input.published, stock },
+		newValue: { slug: input.slug, published: input.published, embed_only: input.embed_only, stock },
 	});
 
 	return Utils.ok(ctx, await productState(project, item));

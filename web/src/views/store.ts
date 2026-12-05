@@ -11,6 +11,8 @@ import { ACCENT_PRESETS } from "../../../server/colors";
 import {
 	RESERVED_PAGE_SLUGS,
 	SOCIAL_NETWORKS,
+	embedOrigin,
+	MAX_EMBED_ORIGINS,
 	STORE_CARD_STYLES,
 	STORE_COLUMNS,
 	STORE_FONTS,
@@ -405,6 +407,25 @@ function settingsForm(project: Project, state: StoreState): HTMLElement {
 	);
 	const announcement = input("text", { value: config.announcement ?? "", maxlength: "200", placeholder: t("store.announcement_placeholder") });
 	const indexable = toggle(t("store.indexable"), config.indexable, t("store.indexable_hint"));
+	const embedSites = el("textarea", { rows: "3", maxlength: "2200", class: "mono", placeholder: "https://example.com" }) as HTMLTextAreaElement;
+	embedSites.value = config.embed_origins.join("\n");
+	const readEmbedSites = (): string[] => {
+		const lines = embedSites.value
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.filter(Boolean);
+		const origins = lines.map(embedOrigin);
+		const invalid = lines.find((_, index) => origins[index] === null);
+		embedSites.setCustomValidity(
+			invalid !== undefined
+				? t("store.embed_sites_invalid", { site: invalid })
+				: lines.length > MAX_EMBED_ORIGINS
+					? t("store.embed_sites_too_many", { count: MAX_EMBED_ORIGINS })
+					: ""
+		);
+		return [...new Set(origins.filter((origin): origin is string => origin !== null))];
+	};
+	embedSites.addEventListener("input", () => void readEmbedSites());
 	const address = el("span", { class: "store-url mono" });
 	const syncUrl = () => (address.textContent = `${window.location.origin}/shop/${slug.value || "..."}`);
 	slug.addEventListener("input", syncUrl);
@@ -522,6 +543,7 @@ function settingsForm(project: Project, state: StoreState): HTMLElement {
 		pages: pages.read(),
 		footer_text: text(footerText.value),
 		indexable: indexable.input.checked,
+		embed_origins: readEmbedSites(),
 	});
 
 	const submit = el("button", { class: "button primary", type: "submit", disabled: !editable }, state.exists ? t("ui.save") : t("store.create"));
@@ -559,7 +581,8 @@ function settingsForm(project: Project, state: StoreState): HTMLElement {
 			el("div", { class: "form-grid" }, field(t("store.slug"), slug, t("store.slug_hint"))),
 			el("p", { class: "muted" }, t("store.address_label"), " ", address),
 			field(t("store.announcement"), announcement),
-			indexable.element
+			indexable.element,
+			field(t("store.embed_sites"), embedSites, t("store.embed_sites_hint"))
 		),
 		sectionCard(
 			t("store.appearance"),

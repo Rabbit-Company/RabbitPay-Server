@@ -150,7 +150,13 @@ export async function reserveKeys(sql: SQL, invoiceId: string): Promise<number> 
 	let reserved = 0;
 
 	for (const line of lines) {
-		const wanted = Math.ceil(line.quantity);
+		// A store order already holds its keys from checkout and issuing it reserves again, so only top up what a line
+		// is missing. Otherwise a paid order takes twice its keys, or fails to issue when the pool runs low.
+		const [held] = (await sql`
+			SELECT COUNT(*) AS count FROM item_keys WHERE invoice = ${invoiceId} AND invoice_item = ${line.line} AND status IN ('reserved', 'delivered')
+		`) as { count: number }[];
+		const wanted = Math.ceil(line.quantity) - Number(held?.count ?? 0);
+		if (wanted <= 0) continue;
 		const free = (await sql`
 			SELECT uuid FROM item_keys WHERE item = ${line.item} AND status = 'available' ORDER BY sequence ASC LIMIT ${wanted}
 		`) as { uuid: string }[];

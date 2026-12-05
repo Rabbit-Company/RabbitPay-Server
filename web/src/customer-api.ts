@@ -174,6 +174,9 @@ export const CustomerApi = {
 	verify(token: string) {
 		return request<{ token: string; email: string; expires_in: number }>("/auth/verify", { token }, false);
 	},
+	verifyCode(email: string, code: string) {
+		return request<{ token: string; email: string; expires_in: number }>("/auth/verify-code", { email, code }, false);
+	},
 	me() {
 		return request<{ email: string; tickets: boolean }>("/auth/me");
 	},

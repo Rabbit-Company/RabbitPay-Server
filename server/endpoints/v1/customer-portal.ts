@@ -48,11 +48,14 @@ Server.app.post("/api/v1/customer/auth/request", loginLimit, async (ctx) => {
 	const now = Date.now();
 	const token = Utils.generateRandomText(128);
 	const hash = await Utils.generateHash(token, "sha256");
+	const code = CustomerAuth.newCode();
+	const codeHash = await CustomerAuth.codeHash(hash, code);
 	const accepted = await Database.begin(async (tx) => {
 		await tx`DELETE FROM customer_login_links WHERE expires_at <= ${now}`;
 		const [recent] = await tx`SELECT COUNT(*) AS count FROM customer_login_links WHERE email = ${email} AND created > ${now - CUSTOMER_LINK_TTL}`;
 		if (Number(recent.count) >= 3) return false;
-		await tx`INSERT INTO customer_login_links(token_hash, email, created, expires_at) VALUES(${hash}, ${email}, ${now}, ${now + CUSTOMER_LINK_TTL})`;
+		await tx`INSERT INTO customer_login_links(token_hash, email, created, expires_at, code_hash, code_attempts)
+			VALUES(${hash}, ${email}, ${now}, ${now + CUSTOMER_LINK_TTL}, ${codeHash}, 0)`;
 		return true;
 	});
 	if (!accepted) return Utils.fail(ctx, ErrorCode.RATE_LIMITED);
@@ -67,7 +70,7 @@ Server.app.post("/api/v1/customer/auth/request", loginLimit, async (ctx) => {
 			to: email,
 			senderName: sender,
 			replyTo: null,
-			...customerLoginEmail(language, url, store ? { name: store.config.name, accent: store.config.theme.accent } : null),
+			...customerLoginEmail(language, url, store ? { name: store.config.name, accent: store.config.theme.accent } : null, store ? code : null),
 		});
 	} catch {
 		await Database`DELETE FROM customer_login_links WHERE token_hash = ${hash}`;
@@ -87,6 +90,25 @@ Server.app.post("/api/v1/customer/auth/verify", loginLimit, async (ctx) => {
 	if (!Validate.token(data?.token)) return Utils.fail(ctx, ErrorCode.INVALID_TOKEN);
 	const email = await CustomerAuth.consumeLink(data.token!);
 	if (!email) return Utils.fail(ctx, ErrorCode.TOKEN_EXPIRED);
+	const token = await CustomerAuth.createSession(email, Utils.clientIp(ctx));
+	if (!token) return Utils.fail(ctx, ErrorCode.REDIS_CONNECTION_ERROR);
+	return Utils.ok(ctx, { token, email, expires_in: CustomerAuth.ttlSeconds() });
+});
+
+Server.app.post("/api/v1/customer/auth/verify-code", loginLimit, async (ctx) => {
+	ctx.header("Cache-Control", "no-store");
+	let data: { email?: unknown; code?: unknown };
+	try {
+		data = await ctx.body();
+	} catch {
+		return Utils.fail(ctx, ErrorCode.REQUIRED_DATA_MISSING);
+	}
+	const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
+	const code = typeof data?.code === "string" ? data.code.replace(/\s+/g, "") : "";
+	if (!CustomerAuth.isCode(code)) return Utils.fail(ctx, ErrorCode.TOKEN_EXPIRED);
+	const verified = await CustomerAuth.consumeCode(email, code);
+	if (!verified) return Utils.fail(ctx, ErrorCode.TOKEN_EXPIRED);
 	const token = await CustomerAuth.createSession(email, Utils.clientIp(ctx));
 	if (!token) return Utils.fail(ctx, ErrorCode.REDIS_CONNECTION_ERROR);
 	return Utils.ok(ctx, { token, email, expires_in: CustomerAuth.ttlSeconds() });

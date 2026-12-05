@@ -3,7 +3,7 @@ import { ApiError } from "../api";
 import { el } from "../dom";
 import { errorText, isUiLanguage, locale, processorLabel, t, useStoreTexts } from "../i18n";
 import { navigate, onLeave, render } from "../router";
-import { applyTheme } from "../theme";
+import { applyEmbedTheme, applyTheme, embedTheme } from "../theme";
 import { logo } from "../logo";
 import { StoreApi, useShopperLanguage, type ProductCard, type StoreCategoryNode, type Storefront } from "./api";
 import { addToCart, cartCount, onCartChange } from "./cart";
@@ -651,6 +651,23 @@ export function storeLayout(ctx: StoreContext, content: HTMLElement, title: stri
 		footer(ctx),
 		privacyNotice(ctx)
 	);
+	applyThemeShape(root, theme);
+	return root;
+}
+
+/** The store's look without its header and footer, for a checkout shown inside another site. */
+export function embedLayout(ctx: StoreContext, content: HTMLElement, title: string | null = null): HTMLElement {
+	applyStoreTheme(ctx.store);
+	const requested = embedTheme();
+	if (requested) applyEmbedTheme(requested);
+	setTitle(ctx, title);
+	document.documentElement.classList.add("sf-embedded");
+	onLeave(() => {
+		document.documentElement.classList.remove("sf-embedded");
+		resetStoreTheme();
+	});
+	const theme = ctx.store.config.theme;
+	const root = el("div", { class: `sf sf-embed sf-radius-${theme.radius} sf-cards-${theme.card_style}` }, el("main", { class: "sf-embed-main" }, content));
 	applyThemeShape(root, theme);
 	return root;
 }

@@ -378,7 +378,12 @@ ${footer.map((line) => escapeHtml(line)).join("<br>")}
 	return { subject, text: text.join("\n"), html };
 }
 
-export function customerLoginEmail(language: UiLanguage, url: string, store: { name: string; accent: string } | null = null): EmailContent {
+export function customerLoginEmail(
+	language: UiLanguage,
+	url: string,
+	store: { name: string; accent: string } | null = null,
+	code: string | null = null
+): EmailContent {
 	const brand: EmailBrand = {
 		merchant: store?.name ?? "RabbitPay",
 		language,
@@ -394,6 +399,9 @@ export function customerLoginEmail(language: UiLanguage, url: string, store: { n
 			heading: store.name,
 			paragraphs: [translate(language, "shop.email_body", { merchant: store.name })],
 			button: { label: translate(language, "shop.email_button"), url },
+			details: code
+				? { title: translate(language, "shop.email_code_title"), rows: [{ label: translate(language, "shop.email_code_label"), value: code, mono: true }] }
+				: null,
 			closing: [translate(language, "portal.email_expiry")],
 		});
 	}

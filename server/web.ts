@@ -222,6 +222,21 @@ interface Shell {
 	body: string;
 	status: number;
 	redirect?: string;
+	frameAncestors?: string[];
+}
+
+const EMBED_PATH = /^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})?\/)?embed\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/;
+const PAY_PATH = /^\/pay\/[^/]+\/?$/;
+
+/** Who may show this page in a frame. Undefined keeps the page unframeable. */
+export function frameAncestorsFor(pathname: string, search: URLSearchParams, embedOrigins: string[] | null): string[] | undefined {
+	if (PAY_PATH.test(pathname) && search.get("embed") === "1") return ["*"];
+	if (embedOrigins !== null) return embedOrigins.length > 0 ? embedOrigins : ["'none'"];
+	return undefined;
+}
+
+export function frameHeaders(ancestors: string[] | undefined): Record<string, string> {
+	return ancestors === undefined ? { "X-Frame-Options": "DENY" } : { "Content-Security-Policy": `frame-ancestors ${ancestors.join(" ")}` };
 }
 
 async function storefrontShell(html: string, url: URL, host: string | null): Promise<Shell | null> {
@@ -237,7 +252,12 @@ async function storefrontShell(html: string, url: URL, host: string | null): Pro
 		const location = await storeLocation(store, request.path, url.searchParams, storeRoot(request.slug, request.domain));
 		if ("redirect" in location) return { body: "", status: 301, redirect: location.redirect };
 		const meta = await storePageMeta(store, location.path, location.language);
-		return { body: storefrontHtml(html, request, meta), status: meta.status };
+		const embedded = EMBED_PATH.test(location.path) ? store.config.embed_origins : null;
+		return {
+			body: storefrontHtml(html, request, meta),
+			status: meta.status,
+			frameAncestors: frameAncestorsFor(location.path, url.searchParams, embedded),
+		};
 	} catch (error) {
 		Logger.warn(`[WEB] Could not describe the storefront page ${url.pathname}: ${error}`);
 		return null;
@@ -265,7 +285,7 @@ async function indexResponse(url: URL, host: string | null): Promise<Response | 
 			"Content-Type": "text/html; charset=utf-8",
 			"Cache-Control": "no-cache",
 			"X-Content-Type-Options": "nosniff",
-			"X-Frame-Options": "DENY",
+			...frameHeaders(shell.frameAncestors ?? frameAncestorsFor(url.pathname, url.searchParams, null)),
 			"Referrer-Policy": "same-origin",
 		},
 	});

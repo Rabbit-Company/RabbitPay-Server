@@ -26,6 +26,7 @@ printed buyer details.
 | -------- | ------------------------------------------- | ----------------------------------------- |
 | `POST`   | `/api/v1/customer/auth/request`             | Email a login link.                       |
 | `POST`   | `/api/v1/customer/auth/verify`              | Exchange a link for a session.            |
+| `POST`   | `/api/v1/customer/auth/verify-code`         | Exchange an emailed code for a session.   |
 | `GET`    | `/api/v1/customer/auth/me`                  | The verified customer email.              |
 | `POST`   | `/api/v1/customer/auth/logout`              | Revoke the customer session.              |
 | `GET`    | `/api/v1/customer/invoices`                 | List the customer's invoices.             |

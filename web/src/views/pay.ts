@@ -8,7 +8,8 @@ import { formatIban, type DateFormat, type TimeFormat } from "../../../server/fo
 import { reportError, toast } from "../ui";
 import { translator, type TranslationKey } from "../../../server/i18n";
 import { quantityWithUnit } from "../../../server/measure-units";
-import { applyAccent } from "../theme";
+import { applyAccent, applyEmbedTheme, applyTheme, embedTheme } from "../theme";
+import { onLeave } from "../router";
 import { applyBranding, brandLogo, poweredBy } from "../branding";
 import { t as ui } from "../i18n";
 
@@ -161,6 +162,17 @@ function expiredCard(t: ReturnType<typeof translator>, renew: () => Promise<void
 
 function instructionCard(instruction: PaymentInstruction, invoice: PublicInvoice, t: ReturnType<typeof translator>, renew: () => Promise<void>): HTMLElement {
 	if (instruction.kind === "card" && instruction.checkout_url) {
+		if (window.parent !== window) {
+			// Card processors refuse to load inside a frame, so an embedded payment finishes in a tab of its own
+			// while this page keeps checking the invoice and reports back once it is paid.
+			return el(
+				"div",
+				{ class: "card" },
+				el("h3", {}, processorName(instruction.processor)),
+				el("p", { class: "muted" }, t("pay.embed_new_tab")),
+				el("a", { class: "button primary", href: instruction.checkout_url, target: "_blank", rel: "noopener" }, t("pay.embed_continue"))
+			);
+		}
 		window.location.href = instruction.checkout_url;
 		return el("div", { class: "card" }, el("p", {}, t("pay.redirecting")));
 	}
@@ -220,6 +232,11 @@ function pdfLink(invoiceId: string, label: string): HTMLElement {
 }
 
 export async function payView(invoiceId: string): Promise<HTMLElement> {
+	const theme = new URLSearchParams(window.location.search).get("embed") === "1" ? embedTheme() : null;
+	if (theme) {
+		applyEmbedTheme(theme);
+		onLeave(() => applyTheme());
+	}
 	const container = el("div", { class: "pay" });
 	const brand = el("div", { class: "pay-brand" });
 	const body = el("div", { class: "stack" });

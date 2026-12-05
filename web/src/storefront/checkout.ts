@@ -32,7 +32,7 @@ function deliveryNote(ctx: StoreContext, quote: Quote): HTMLElement | null {
 	return el("p", { class: "sf-summary-note" }, icon("truck", 16), t("shop.arrives", { range: describeWindow(window) }));
 }
 
-function totals(ctx: StoreContext, quote: Quote, shippingKnown: boolean): HTMLElement {
+export function totals(ctx: StoreContext, quote: Quote, shippingKnown: boolean): HTMLElement {
 	return el(
 		"div",
 		{ class: "sf-summary-totals" },
@@ -246,7 +246,7 @@ export function signInCard(ctx: StoreContext, returnPath: string, heading: strin
 	return card;
 }
 
-function shippingChoices(ctx: StoreContext, quote: Quote, selected: string | null, onSelect: (id: string) => void): HTMLElement {
+export function shippingChoices(ctx: StoreContext, quote: Quote, selected: string | null, onSelect: (id: string) => void): HTMLElement {
 	return el(
 		"div",
 		{ class: "sf-options" },
@@ -284,7 +284,7 @@ function shippingChoices(ctx: StoreContext, quote: Quote, selected: string | nul
 	);
 }
 
-function couponBox(quote: Quote, code: string | null, onChange: (code: string | null) => void): HTMLElement {
+export function couponBox(quote: Quote, code: string | null, onChange: (code: string | null) => void): HTMLElement {
 	if (quote.coupon) {
 		return el(
 			"div",
@@ -317,7 +317,7 @@ function couponBox(quote: Quote, code: string | null, onChange: (code: string | 
 	);
 }
 
-function summaryLines(quote: Quote): HTMLElement {
+export function summaryLines(quote: Quote): HTMLElement {
 	return el(
 		"div",
 		{ class: "sf-summary-lines" },
@@ -344,7 +344,7 @@ function summaryLines(quote: Quote): HTMLElement {
 	);
 }
 
-async function loadProfile(): Promise<CustomerProfile | null> {
+export async function loadProfile(): Promise<CustomerProfile | null> {
 	try {
 		return await StoreApi.profile();
 	} catch (error) {

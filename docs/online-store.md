@@ -172,6 +172,66 @@ was issued by hand under Invoices is canceled with a credit note. A paid order
 is refunded separately under Payments. Search finds orders by order number,
 invoice number, email or name.
 
+## Selling on your own site
+
+A product can be sold from another website through an embed, so buyers never
+leave that site. Add the sites under Settings, Sites allowed to embed, one
+address per line such as `https://example.com` (at most 10). The product page
+in the dashboard then shows the embed code:
+
+```html
+<div data-rabbitpay-store="pixel-parts" data-rabbitpay-product="gift-card"></div>
+<script src="https://your-server/embed.js"></script>
+```
+
+A store on its own domain loads the script from that domain and leaves out
+`data-rabbitpay-store`. `data-rabbitpay-label`, `data-rabbitpay-quantity` and
+`data-rabbitpay-language` set the button text, the starting quantity and the
+language. `data-rabbitpay-theme` set to `light`, `dark` or `auto` picks the
+look of the overlay to match your site, and `auto` follows the shopper's
+device. It overrides the store's color scheme for that checkout and its
+payment page only. To open the checkout from your own code instead:
+
+```js
+RabbitPay.buy({
+	store: "pixel-parts",
+	product: "gift-card",
+	quantity: 1,
+	theme: "dark",
+	onOrder: function (order) {
+		console.log("placed", order.reference);
+	},
+	onPaid: function (invoice) {
+		console.log("paid", invoice);
+	},
+	onClose: function (reason) {
+		console.log("closed", reason);
+	},
+});
+```
+
+The button opens the checkout for that one product in an overlay, at
+`/shop/:slug/embed/:product`. It is the store's own checkout with the same
+prices, VAT, coupons, stock, terms and consents. Shoppers confirm their email
+with a 6-digit code from the sign in email, because the link in that email
+would open a new tab and leave the overlay behind. After the order is placed
+the overlay shows its payment page. Card and PayPal payments open in a new tab,
+since they cannot run inside a frame, and the overlay updates by itself once
+the payment arrives. Products that need license choices open in the store
+instead.
+
+Only the embed checkout and the payment page with `?embed=1` can be shown in a
+frame, every other page refuses it. The embed checkout allows only the sites
+listed in the settings, and a store with none listed cannot be embedded.
+
+A product's visibility is **In the store**, **Embed only** or **Hidden**.
+Embed only products can be bought through an embed and at their direct link,
+but stay out of the store's listings, categories, search, filters and sitemap,
+and search engines are asked not to index their page. The API sets this with
+`embed_only` next to `published`, and the product list takes `status=embed`.
+`onOrder` and `onPaid` only report what happened in the overlay: confirm the
+payment through the API or a webhook before you rely on it.
+
 ## Privacy
 
 The storefront sets no tracking or advertising cookies and keeps
@@ -206,6 +266,7 @@ pages, and the store can opt out entirely.
 | `GET`    | `/api/v1/store/:slug/products/:product`               | One product with photos and specifications. |
 | `POST`   | `/api/v1/store/:slug/quote`                           | Price a cart with shipping and VAT.         |
 | `POST`   | `/api/v1/store/:slug/checkout`                        | Place an order as a signed in customer.     |
+| `POST`   | `/api/v1/customer/auth/verify-code`                   | Sign in with the emailed code.              |
 | `GET`    | `/api/v1/store/:slug/orders/:invoice`                 | The customer's own order.                   |
 | `GET`    | `/api/v1/public/store-images/:image`                  | A store photo.                              |
 

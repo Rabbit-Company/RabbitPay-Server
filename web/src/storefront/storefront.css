@@ -1803,6 +1803,9 @@ body.sf-locked {
 	gap: 0.75rem;
 	max-height: 320px;
 	overflow-y: auto;
+	/* Scrolling clips, so leave room for the quantity badge that sticks out of each thumbnail. */
+	padding: 8px 8px 0 0;
+	margin: -8px -8px 0 0;
 }
 .sf-summary-line {
 	display: flex;
@@ -2820,4 +2823,95 @@ body.sf-locked {
 .sf-footer-grid .sf-social {
 	width: 40px;
 	flex-shrink: 0;
+}
+
+/* Checkout shown inside another site through embed.js */
+html.sf-embedded,
+html.sf-embedded body {
+	background: var(--bg);
+}
+.sf-embed {
+	min-height: 100vh;
+}
+.sf-embed-main {
+	padding: 1.25rem;
+}
+.sf-embed-body {
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+	max-width: 520px;
+	margin: 0 auto;
+}
+.sf-embed-product {
+	display: flex;
+	gap: 1rem;
+	align-items: flex-start;
+}
+.sf-embed-thumb {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 72px;
+	height: 72px;
+	border-radius: calc(var(--sf-radius) * 0.8);
+	background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+	overflow: hidden;
+}
+.sf-embed-thumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	padding: 6%;
+}
+.sf-embed-product-text {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	min-width: 0;
+}
+.sf-embed-product-text h1 {
+	margin: 0;
+	font-size: 1.25rem;
+}
+.sf-embed-product-text p {
+	margin: 0;
+}
+.sf-embed-step,
+.sf-embed-form {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+.sf-embed-step h2 {
+	margin: 0;
+	font-size: 1.1rem;
+}
+.sf-embed-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--sf-line);
+}
+.sf-embed-section h2 {
+	margin: 0;
+	font-size: 1.05rem;
+}
+.sf-embed-quantity {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+}
+.sf-embed-summary {
+	padding: 1rem;
+	box-shadow: none;
+}
+.sf-embed-code {
+	font-family: var(--mono, ui-monospace, monospace);
+	font-size: 1.4rem;
+	letter-spacing: 0.35em;
+	text-align: center;
 }

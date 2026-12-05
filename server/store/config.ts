@@ -39,6 +39,7 @@ export const MAX_PAGES = 12;
 export const MAX_CUSTOM_CSS = 20_000;
 export const MAX_DELIVERY_DAYS = 365;
 export const MAX_PAYMENT_DAYS = 60;
+export const MAX_EMBED_ORIGINS = 10;
 export const RESERVED_PAGE_SLUGS = ["privacy", "terms"] as const;
 
 export type Availability = "in_stock" | "low_stock" | "backorder" | "out_of_stock";
@@ -99,6 +100,7 @@ export interface StoreConfig {
 	pages: StorePage[];
 	footer_text: string | null;
 	indexable: boolean;
+	embed_origins: string[];
 }
 
 type Json = Record<string, unknown>;
@@ -134,6 +136,32 @@ export function isWebUrl(value: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+export function embedOrigin(value: unknown): string | null {
+	if (typeof value !== "string" || value.length > 200) return null;
+	try {
+		const url = new URL(value.trim());
+		const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+		if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+		if (!local && !url.hostname.includes(".")) return null;
+		if (url.username || url.password || url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) return null;
+		return url.origin;
+	} catch {
+		return null;
+	}
+}
+
+function readEmbedOrigins(value: unknown): string[] | undefined {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value) || value.length > MAX_EMBED_ORIGINS) return undefined;
+	const origins: string[] = [];
+	for (const entry of value) {
+		const origin = embedOrigin(entry);
+		if (origin === null) return undefined;
+		if (!origins.includes(origin)) origins.push(origin);
+	}
+	return origins;
 }
 
 function isStoreLink(value: string): boolean {
@@ -229,6 +257,8 @@ export function readStoreConfig(value: unknown): StoreConfig | null {
 	const footerText = text(value.footer_text, 1000);
 	if (!name || tagline === undefined || description === undefined || !language || announcement === undefined || footerText === undefined) return null;
 	if (typeof value.indexable !== "boolean") return null;
+	const embedOrigins = readEmbedOrigins(value.embed_origins);
+	if (embedOrigins === undefined) return null;
 
 	const hero = value.hero;
 	const heroTitle = text(hero.title, 120);
@@ -300,6 +330,7 @@ export function readStoreConfig(value: unknown): StoreConfig | null {
 		pages,
 		footer_text: footerText,
 		indexable: value.indexable,
+		embed_origins: embedOrigins,
 	};
 }
 
@@ -372,6 +403,7 @@ export function defaultStoreConfig(seller: StoreSeller): StoreConfig {
 		pages: legalPages(seller, seller.name, language),
 		footer_text: null,
 		indexable: true,
+		embed_origins: [],
 	};
 }
 
