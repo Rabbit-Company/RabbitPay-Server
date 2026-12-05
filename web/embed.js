@@ -48,6 +48,7 @@
 			".rabbitpay-overlay{position:fixed;inset:0;background:rgba(10,12,16,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:2147483000}",
 			".rabbitpay-frame{width:100%;max-width:460px;height:min(760px,92vh);border:0;border-radius:14px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.3)}",
 			".rabbitpay-frame-wide{max-width:540px;height:min(860px,94vh)}",
+			".rabbitpay-frame-dark{background:#101215}",
 			".rabbitpay-close{position:absolute;top:14px;right:18px;font:inherit;font-size:28px;line-height:1;background:none;border:0;color:#fff;cursor:pointer}",
 			".rabbitpay-button{display:inline-flex;align-items:center;gap:.4rem;padding:.6rem 1.1rem;border-radius:8px;border:0;background:#4f46e5;color:#fff;font:inherit;font-weight:600;cursor:pointer}",
 		].join("");
@@ -76,7 +77,9 @@
 		overlay.className = "rabbitpay-overlay";
 
 		var frame = document.createElement("iframe");
-		frame.className = wide ? "rabbitpay-frame rabbitpay-frame-wide" : "rabbitpay-frame";
+		// The frame shows its own background until the checkout loads, so a dark checkout does not flash white first.
+		var dark = settings.theme === "dark" || (settings.theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+		frame.className = "rabbitpay-frame" + (wide ? " rabbitpay-frame-wide" : "") + (dark ? " rabbitpay-frame-dark" : "");
 		frame.src = url;
 		frame.setAttribute("title", title);
 		frame.setAttribute("allow", "clipboard-write");

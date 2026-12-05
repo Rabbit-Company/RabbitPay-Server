@@ -2830,8 +2830,37 @@ html.sf-embedded,
 html.sf-embedded body {
 	background: var(--bg);
 }
+/* The embed scrolls inside its own box rather than the page, so its scrollbar can be styled reliably: Chrome keeps the
+   page scrollbar it drew before the embed set itself up. The track is painted so the frame behind never shows through,
+   and the thumb stays clear of the frame's rounded corners. */
+html.sf-embedded,
+html.sf-embedded body {
+	height: 100%;
+	overflow: hidden;
+}
 .sf-embed {
-	min-height: 100vh;
+	height: 100vh;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.sf-embed::-webkit-scrollbar {
+	width: 10px;
+	background: var(--bg);
+}
+.sf-embed::-webkit-scrollbar-track {
+	margin: 14px 0;
+	background: var(--bg);
+}
+.sf-embed::-webkit-scrollbar-thumb {
+	border: 3px solid var(--bg);
+	background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+	.sf-embed {
+		scrollbar-width: thin;
+		scrollbar-color: var(--scrollbar) var(--bg);
+	}
 }
 .sf-embed-main {
 	padding: 1.25rem;
