@@ -3,10 +3,10 @@ import Database from "../../database/database";
 import Utils from "../../utils";
 import { ErrorCode } from "../../errors";
 import { Logger } from "../../logger";
-import { verifySignature } from "../../processors/stripe";
+import { thinCheckoutEvent, verifySignature } from "../../processors/stripe";
 import { handlePaypalEvent, handleStripeEvent, paypalEnabled, sessionForEvent, stripeEnabled } from "../../payments/checkout";
 import { configFor } from "../../payments/methods";
-import { paypalClient } from "../../crypto/chains";
+import { paypalClient, stripeClient } from "../../crypto/chains";
 import type { PaymentSessionRow } from "../../payments/types";
 
 async function recordInbound(options: {
@@ -57,8 +57,8 @@ Server.app.post("/api/v1/hooks/stripe", async (ctx) => {
 	const session = await sessionForEvent("stripe", untrusted);
 	if (!session) return Utils.ok(ctx, { received: true, processed: false });
 
-	const secret = (await configFor(session.project, "stripe")).webhook_secret;
-	const check = verifySignature(secret || "", header, rawBody);
+	const config = await configFor(session.project, "stripe");
+	const check = verifySignature(config.webhook_secret || "", header, rawBody);
 	if (!check.valid) {
 		Logger.audit(`[STRIPE] Rejected a webhook from ${Utils.clientIp(ctx)}: ${check.reason}`);
 		return Utils.fail(ctx, ErrorCode.INVALID_WEBHOOK_SIGNATURE);
@@ -66,7 +66,10 @@ Server.app.post("/api/v1/hooks/stripe", async (ctx) => {
 
 	let result;
 	try {
-		result = await handleStripeEvent(untrusted);
+		// A thin event carries no checkout, so it is read from Stripe, which also makes it the source of truth.
+		const thin = thinCheckoutEvent(untrusted);
+		const event = thin ? { id: untrusted.id, type: thin.type, data: { object: await stripeClient(config).retrieveCheckout(thin.checkoutId) } } : untrusted;
+		result = await handleStripeEvent(event);
 	} catch (err) {
 		Logger.error(`[STRIPE] Could not handle ${untrusted.type}: ${err}`);
 		return Utils.fail(ctx, ErrorCode.UNKNOWN_ERROR);

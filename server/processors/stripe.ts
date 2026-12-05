@@ -14,6 +14,21 @@ export interface StripeClient {
 		successUrl: string;
 		cancelUrl: string;
 	}): Promise<StripeCheckout>;
+	/** Fetches a checkout session, for thin events that only name the session instead of carrying it. */
+	retrieveCheckout(id: string): Promise<Record<string, any>>;
+}
+
+const CHECKOUT_ID = /^cs_(?:live|test)_[A-Za-z0-9]+$/;
+
+/**
+ * Stripe's newer event destinations can send thin events: a v2 envelope that only points at the checkout session
+ * instead of a copy of it. Returns the checkout and the classic event type, such as checkout.session.completed.
+ */
+export function thinCheckoutEvent(event: Record<string, any>): { checkoutId: string; type: string } | null {
+	if (event.object !== "v2.core.event" || typeof event.type !== "string" || !event.type.startsWith("v1.")) return null;
+	const related = event.related_object;
+	if (!related || related.type !== "checkout.session" || typeof related.id !== "string" || !CHECKOUT_ID.test(related.id)) return null;
+	return { checkoutId: related.id, type: event.type.slice(3) };
 }
 
 export interface SignatureCheck {
@@ -105,5 +120,17 @@ export class StripeApiClient implements StripeClient {
 		}
 
 		return { id: payload.id, url: payload.url };
+	}
+
+	async retrieveCheckout(id: string): Promise<Record<string, any>> {
+		if (!CHECKOUT_ID.test(id)) throw new Error("Not a checkout session id");
+		const response = await fetch(`${this.baseUrl}/v1/checkout/sessions/${id}`, {
+			headers: { Authorization: `Bearer ${this.secretKey}` },
+			signal: AbortSignal.timeout(this.timeoutMs),
+		});
+
+		const payload = (await response.json()) as Record<string, any>;
+		if (!response.ok || payload.id !== id) throw new Error(payload.error?.message ?? `Stripe responded ${response.status}`);
+		return payload;
 	}
 }

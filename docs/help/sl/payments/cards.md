@@ -13,7 +13,7 @@ Stripe mora RabbitPayu sporočiti, ko je kupec plačal. Temu se reče webhook.
 
 1. V nadzorni plošči Stripe odprite **Developers** > **Webhooks** in dodajte končno točko.
 2. Kot naslov vpišite `https://rabbitpay.net/api/v1/hooks/stripe`.
-3. Izberite dogodek `checkout.session.completed`.
+3. Izberite dogodek `checkout.session.completed`. Deluje oboje, posnetek (snapshot) ali tanek dogodek (thin).
 4. Shranite in kopirajte **signing secret**, ki ga pokaže Stripe. Začne se z `whsec_`.
 
 Če RabbitPay gostite sami, namesto rabbitpay.net uporabite svoj naslov.
@@ -54,4 +54,4 @@ Plačilo s kartico vrnete tako, da denar pošljete nazaj v nadzorni plošči Str
 
 - Preverite, da je naslov webhooka natanko tak kot zgoraj in da je izbran dogodek `checkout.session.completed`.
 - Preverite, da **Skrivnost za podpis webhooka** pripada temu webhooku. Vsak webhook v Stripu ima svojo.
-- Stran webhooka v Stripu našteje vsako dostavo in ali jo je RabbitPay sprejel.
+- Stran webhooka v Stripu našteje vsako dostavo in ali jo je RabbitPay sprejel. Ko odpravite vzrok, pri zgrešenem plačilu pritisnite **Resend**.

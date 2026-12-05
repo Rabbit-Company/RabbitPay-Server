@@ -10,7 +10,8 @@ await prepareTest(`sqlite://${import.meta.dir}/.cards.sqlite`);
 const { Server } = await import("../server/server");
 const { default: Database, initialize: initializeDatabase } = await import("../server/database/database");
 const { default: Cache } = await import("../server/cache");
-const { parseSignatureHeader, verifySignature } = await import("../server/processors/stripe");
+const { parseSignatureHeader, thinCheckoutEvent, verifySignature } = await import("../server/processors/stripe");
+const { Settings } = await import("../server/settings");
 const { toDecimalString, toMinorUnits } = await import("../server/processors/paypal");
 const { createPaypalOrder, createStripeCheckout, handlePaypalEvent, handleStripeEvent } = await import("../server/payments/checkout");
 const { setProcessor } = await import("../server/payments/methods");
@@ -54,6 +55,10 @@ class FakeStripe implements StripeClient {
 		this.lastOptions = options;
 		const id = `cs_test_${this.nextId++}`;
 		return { id, url: `https://checkout.stripe.test/${id}` };
+	}
+
+	async retrieveCheckout(id: string): Promise<Record<string, any>> {
+		return { id };
 	}
 }
 
@@ -454,6 +459,55 @@ describe("inbound webhook endpoints", () => {
 
 		expect(res.data.processed).toBe(true);
 		expect((await invoiceRow(invoiceId)).status).toBe("paid");
+	});
+
+	test("a signed thin event is read back from Stripe and credits the invoice", async () => {
+		const invoiceId = await issueInvoice(24000);
+		const hosted = await createStripeCheckout(stripe, await projectRow(), await invoiceRow(invoiceId));
+		const checkoutId = hosted.session.processor_session_id.replace("cs_test_", "cs_live_thin");
+		await Database`UPDATE payment_sessions SET processor_session_id = ${checkoutId} WHERE uuid = ${hosted.session.uuid}`;
+
+		const asked: string[] = [];
+		const fakeApi = Bun.serve({
+			port: 0,
+			fetch: (request) => {
+				asked.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get("authorization")}`);
+				return Response.json({ id: checkoutId, payment_status: "paid", payment_intent: "pi_thin", amount_total: 24000, currency: "eur" });
+			},
+		});
+		const previous = Settings.stripe.api_url;
+		Settings.stripe.api_url = `http://127.0.0.1:${fakeApi.port}`;
+
+		try {
+			const body = JSON.stringify({
+				id: "evt_thin",
+				object: "v2.core.event",
+				type: "v1.checkout.session.completed",
+				livemode: true,
+				related_object: { id: checkoutId, type: "checkout.session", url: `/v1/checkout/sessions/${checkoutId}` },
+			});
+			expect((await call("POST", "/api/v1/hooks/stripe", { raw: body })).error).toBe(1057);
+			expect(asked).toEqual([]);
+
+			const res = await call("POST", "/api/v1/hooks/stripe", { raw: body, headers: { "stripe-signature": stripeSignature(body) } });
+			expect(res.data.processed).toBe(true);
+			expect(asked).toEqual([`GET /v1/checkout/sessions/${checkoutId} Bearer sk_test_shop`]);
+			expect((await invoiceRow(invoiceId)).status).toBe("paid");
+		} finally {
+			Settings.stripe.api_url = previous;
+			fakeApi.stop(true);
+		}
+	});
+
+	test("only reads thin events that point at a checkout session", () => {
+		const thin = (type: string, related: unknown) => thinCheckoutEvent({ object: "v2.core.event", type, related_object: related });
+		expect(thin("v1.checkout.session.completed", { id: "cs_live_abc", type: "checkout.session" })).toEqual({
+			checkoutId: "cs_live_abc",
+			type: "checkout.session.completed",
+		});
+		expect(thin("v1.checkout.session.completed", { id: "../../v1/charges", type: "checkout.session" })).toBeNull();
+		expect(thin("v1.customer.created", { id: "cus_1", type: "customer" })).toBeNull();
+		expect(thinCheckoutEvent({ type: "checkout.session.completed", data: { object: { id: "cs_live_abc" } } })).toBeNull();
 	});
 
 	test("records the inbound event for audit", async () => {

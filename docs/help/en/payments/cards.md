@@ -13,7 +13,7 @@ Stripe has to tell RabbitPay when a customer has paid. This is called a webhook.
 
 1. In the Stripe dashboard, open **Developers** > **Webhooks** and add an endpoint.
 2. As the address, enter `https://rabbitpay.net/api/v1/hooks/stripe`.
-3. Choose the event `checkout.session.completed`.
+3. Choose the event `checkout.session.completed`. Either payload style works, snapshot or thin.
 4. Save it and copy the **signing secret** that Stripe shows. It starts with `whsec_`.
 
 If you run RabbitPay on your own server, use your own address in place of rabbitpay.net.
@@ -54,4 +54,4 @@ To refund a card payment, send the money back in the Stripe dashboard, then reco
 
 - Check that the webhook address is exactly as above and that the event `checkout.session.completed` is selected.
 - Check that the **Webhook signing secret** belongs to this webhook. Each webhook in Stripe has its own.
-- In Stripe, the webhook page lists every delivery and whether RabbitPay accepted it.
+- In Stripe, the webhook page lists every delivery and whether RabbitPay accepted it. After fixing the cause, press **Resend** on a missed payment.

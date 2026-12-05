@@ -5,7 +5,7 @@ import { Settings } from "../settings";
 import { creditHostedPayment, existingSessionFor, recordSession, sessionByExternalId, type HostedSession } from "./hosted";
 import { outstandingOf } from "./bitcoin";
 import { toMinorUnits as paypalToMinorUnits, type PaypalClient } from "../processors/paypal";
-import type { StripeClient } from "../processors/stripe";
+import { thinCheckoutEvent, type StripeClient } from "../processors/stripe";
 import type { InvoiceRow, ProjectRow } from "../database/models";
 import type { PaymentSessionRow } from "./types";
 
@@ -21,9 +21,11 @@ function checkoutLifetimeMs(): number {
 	return (Settings.stripe?.checkout_expiry || 86400) * 1000;
 }
 
+// Both lead back to the payment page, which shows the invoice as paid once the payment arrives, or lets the buyer try
+// again. Stripe and PayPal return in their own tab, so an embedded checkout keeps polling and updates by itself.
 function returnUrls(invoice: InvoiceRow): { success: string; cancel: string } {
-	const base = Utils.publicUrl();
-	return { success: `${base}/paid/${invoice.uuid}`, cancel: `${base}/cancelled/${invoice.uuid}` };
+	const page = `${Utils.publicUrl()}/pay/${invoice.uuid}`;
+	return { success: page, cancel: page };
 }
 
 export async function createStripeCheckout(client: StripeClient, project: ProjectRow, invoice: InvoiceRow): Promise<HostedSession> {
@@ -112,7 +114,7 @@ interface PaypalEvent {
 
 export async function sessionForEvent(processor: string, event: Record<string, any>): Promise<PaymentSessionRow | undefined> {
 	if (processor === "stripe") {
-		const id = event.data?.object?.id;
+		const id = thinCheckoutEvent(event)?.checkoutId ?? event.data?.object?.id;
 		return typeof id === "string" ? await sessionByExternalId("stripe", id) : undefined;
 	}
 

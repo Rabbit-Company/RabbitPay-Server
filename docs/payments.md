@@ -298,6 +298,11 @@ Point each processor's webhook at this server:
 | Stripe    | `https://your-server/api/v1/hooks/stripe` | `checkout.session.completed`                           |
 | PayPal    | `https://your-server/api/v1/hooks/paypal` | `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED` |
 
+Stripe can send either snapshot events or thin events. A thin event only names
+the checkout session, so after checking its signature RabbitPay reads the
+session from the Stripe API with the project's secret key, which then needs read
+access to Checkout Sessions.
+
 These two endpoints are the only ones on the server that take neither a session
 nor an API key, because the processor calling them has neither. What stands in
 for authentication is the signature, so an unverified webhook is rejected and
