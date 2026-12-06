@@ -7,6 +7,7 @@ import { DOMESTIC_VAT_RATES, isTaxTreatment, isZeroRated, splitVatNumber } from 
 import Utils from "./utils";
 import { accountingPeriodLock, accountingPeriodLocked } from "./accounting-periods";
 import { localDate, shiftLocalDate, startOfLocalDate } from "./timezone";
+import { orderLanguage } from "./store/order-language";
 import type { CustomerRow, InvoiceItemRow, InvoiceRow, ProjectRow } from "./database/models";
 
 export interface InvoiceDataIssue {
@@ -25,7 +26,7 @@ export class InvoiceDataIncomplete extends Error {
 }
 
 type InvoiceSubject = Pick<InvoiceRow, "currency" | "customer" | "due_date" | "supply_date" | "tax_amount"> &
-	Partial<Pick<InvoiceRow, "tax_exchange_rate" | "tax_rate_source">> & { late_vat_report?: boolean };
+	Partial<Pick<InvoiceRow, "tax_exchange_rate" | "tax_rate_source" | "metadata">> & { late_vat_report?: boolean };
 type InvoiceLine = Pick<InvoiceItemRow, "description" | "quantity" | "tax_rate" | "tax_treatment">;
 
 function present(value: string | null | undefined): boolean {
@@ -164,7 +165,7 @@ export async function prepareInvoiceIssue(
 		]);
 	}
 	const snapshot = await issueSnapshot(project, invoice, issuedAt, items, late ? { ...late, taxed: invoice.tax_amount !== 0 } : null);
-	const presentation = await prepareIssuePresentation(project);
+	const presentation = await prepareIssuePresentation(project, orderLanguage(invoice, project.language));
 	const unrated: InvoiceDataIssue[] =
 		snapshot.tax_exchange_rate === null && invoice.tax_amount !== 0
 			? [

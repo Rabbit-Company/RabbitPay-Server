@@ -155,6 +155,10 @@ as a PDF, followed by any license keys. Invoice numbers are only used for
 orders that are paid, so abandoned orders leave no gaps and need no credit
 notes. The order keeps its order number, and both numbers are shown on the
 order page.
+The English or Slovenian language selected at checkout is kept with the order. The order email,
+payment page, order confirmation PDF, invoice PDF, invoice email and license key
+email use that language, regardless of the buyer's country or the project's
+language.
 
 An order that has received no payment 7 days after its payment deadline is
 canceled automatically: the stock and keys are released and a coupon use is
@@ -190,7 +194,11 @@ in the dashboard then shows the embed code:
 A store on its own domain loads the script from that domain and leaves out
 `data-rabbitpay-store`. `data-rabbitpay-label`, `data-rabbitpay-quantity` and
 `data-rabbitpay-language` set the button text, the starting quantity and the
-language. `data-rabbitpay-theme` set to `light`, `dark` or `auto` picks the
+starting language. Embeds start in English unless another language is set;
+buyers can switch between the supported checkout languages. The English
+checkout is available even when the main store uses Slovenian. Custom store
+content still needs an English translation if it should appear in English.
+`data-rabbitpay-theme` set to `light`, `dark` or `auto` picks the
 look of the overlay to match your site, and `auto` follows the shopper's
 device. `data-rabbitpay-currency`, such as `USD`, starts the checkout in that
 currency when the store offers it, which suits a product mostly bought in one

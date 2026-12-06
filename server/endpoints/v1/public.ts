@@ -30,6 +30,7 @@ import { creditNoteSnapshotFor, creditNoteSnapshotLogo } from "../../credit-note
 import { acceptsPayment } from "../../payments/recorded";
 import { documentKindOf } from "../../proformas";
 import type { CreditNoteRow, InvoiceItemRow, InvoiceRow, ProjectRow } from "../../database/models";
+import { orderLanguage } from "../../store/order-language";
 
 const publicLimit = rateLimit({ windowMs: 60 * 1000, max: 60, message: "Too many requests. Please slow down." });
 const documentLimit = rateLimit({ windowMs: 60 * 1000, max: 10, message: "Too many requests. Please slow down." });
@@ -145,7 +146,7 @@ Server.app.get("/api/v1/public/invoices/:invoice", publicLimit, async (ctx) => {
 		date_format: found.project.date_format,
 		time_format: found.project.time_format,
 		timezone: found.project.timezone,
-		language: found.project.language,
+		language: orderLanguage(found.invoice, found.project.language),
 		accent_color: found.project.accent_color,
 		branding: brandingOf(found.project),
 		items,
@@ -245,7 +246,7 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 				reference: found.invoice.reference,
 				totalMinorUnits: outstandingOf(found.invoice),
 				currency: found.invoice.currency,
-				language: found.project.language,
+				language: orderLanguage(found.invoice, found.project.language),
 			});
 
 			if (!instruction) return Utils.fail(ctx, ErrorCode.PROCESSOR_UNAVAILABLE);

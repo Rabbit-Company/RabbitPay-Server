@@ -43,11 +43,11 @@ function browserLanguage(offered: { code: string }[]): string | null {
 	return null;
 }
 
-async function loadStore(slug: string, language: string | null): Promise<Storefront> {
-	const key = `${slug}:${language ?? ""}`;
+async function loadStore(slug: string, language: string | null, embed: boolean): Promise<Storefront> {
+	const key = `${slug}:${language ?? ""}:${embed ? "embed" : "store"}`;
 	const cached = cache.get(key);
 	if (cached && Date.now() - cached.loaded < CACHE_MS) return cached.store;
-	const store = await StoreApi.store(slug, language);
+	const store = await StoreApi.store(slug, language, embed);
 	cache.set(key, { store, loaded: Date.now() });
 	return store;
 }
@@ -65,7 +65,9 @@ function localPath(root: string, path: string, language: string | null): string 
 
 function chooseLanguage(ctx: StoreContext, next: string) {
 	rememberLanguage(ctx.store.slug, next);
-	navigate(`${ctx.pathIn(next)}${window.location.search}`);
+	const params = new URLSearchParams(window.location.search);
+	if (/\/embed\/[^/]+\/?$/.test(window.location.pathname)) params.set("lang", next);
+	navigate(`${ctx.pathIn(next)}${params.size > 0 ? `?${params}` : ""}`);
 }
 
 const FONTS: Record<string, string> = {
@@ -94,12 +96,14 @@ export function domainStore(): string | null {
 }
 
 export async function storeContext(slug: string): Promise<StoreContext> {
-	const store = await loadStore(slug, routeLanguage ?? chosenLanguage(slug));
+	const embed = /\/embed\/[^/]+\/?$/.test(window.location.pathname);
+	const requested = embed ? (new URLSearchParams(window.location.search).get("lang") ?? "en") : null;
+	const store = await loadStore(slug, routeLanguage ?? requested ?? chosenLanguage(slug), embed);
 	const code = store.language.code;
 	const main = store.config.language;
 	const base = isUiLanguage(code) ? code : isUiLanguage(main) ? main : "en";
 	useStoreTexts({ code, base, strings: store.language.strings });
-	useShopperLanguage(code === main ? null : code);
+	useShopperLanguage(code === main ? null : code, embed);
 
 	const root = domainStore() === slug ? "" : `/shop/${slug}`;
 	const current = localPath(root, "/", routeLanguage);
@@ -667,7 +671,11 @@ export function embedLayout(ctx: StoreContext, content: HTMLElement, title: stri
 		resetStoreTheme();
 	});
 	const theme = ctx.store.config.theme;
-	const root = el("div", { class: `sf sf-embed sf-radius-${theme.radius} sf-cards-${theme.card_style}` }, el("main", { class: "sf-embed-main" }, content));
+	const root = el(
+		"div",
+		{ class: `sf sf-embed sf-radius-${theme.radius} sf-cards-${theme.card_style}` },
+		el("main", { class: "sf-embed-main" }, languagePicker(ctx), content)
+	);
 	applyThemeShape(root, theme);
 	return root;
 }

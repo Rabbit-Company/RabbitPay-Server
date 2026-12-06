@@ -26,6 +26,7 @@ import { brandImages, draftFor, forgetDomains, imagePath, sellerFor, settingsFor
 import { imagesOf, MAX_PRODUCT_IMAGES, readStoreImage, removeStoreImages, STORE_IMAGE_BODY_LIMIT, storeImage } from "../../store/images";
 import { attributesOf, categoriesOf, descendantsOf } from "../../store/catalog";
 import { cancelOrder, findOrder, isFulfillment, orderItems, presentOrder, type OrderRow } from "../../store/orders";
+import { orderLanguage } from "../../store/order-language";
 import { couponProducts, limitedTo, presentCoupon, readCoupon } from "../../store/coupons";
 import {
 	builtinName,
@@ -1017,11 +1018,12 @@ async function notifyCustomer(project: ProjectRow, order: OrderRow, fulfillment:
 	if (!canEmail(project)) return;
 	const settings = await settingsFor(project.uuid);
 	if (!settings) return;
-	const brand = await brandFor(project);
+	const [invoice] = (await Database`SELECT metadata FROM invoices WHERE uuid = ${order.invoice}`) as { metadata: string | null }[];
+	const brand = await brandFor({ ...project, language: orderLanguage(invoice ?? {}, project.language) });
 	const content = orderUpdateEmail(
 		brand,
 		{ reference: order.reference, fulfillment },
-		{ tracking: trackingUrl, order: `${storeUrl(settings)}/order/${order.invoice}` },
+		{ tracking: trackingUrl, order: `${storeUrl(settings)}/order/${order.invoice}?lang=${brand.language}` },
 		emailDesignOf(project).templates[`order_${fulfillment}`]
 	);
 	await queueEmail(Database, {

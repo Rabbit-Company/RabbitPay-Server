@@ -1,5 +1,6 @@
 import { accountNames } from "../accounts";
 import type { SQL } from "bun";
+import { orderLanguage } from "../store/order-language";
 import Database from "../database/database";
 import Utils from "../utils";
 import { Logger } from "../logger";
@@ -151,8 +152,9 @@ export async function queueInvoiceEmail(project: ProjectRow, invoice: InvoiceRow
 	const attachInvoice = options.attachInvoice ?? Boolean(project.email_attach_invoice);
 	const payLink = options.payLink ?? Boolean(project.email_pay_link);
 
-	const brand = await brandFor(project);
-	const bank = payLink ? null : await invoiceBank(project, invoice, await companyFor(project.uuid), await availableFor(project.uuid));
+	const localized = { ...project, language: orderLanguage(invoice, project.language) };
+	const brand = await brandFor(localized);
+	const bank = payLink ? null : await invoiceBank(localized, invoice, await companyFor(project.uuid), await availableFor(project.uuid));
 	const eslogDocument = await eslogAttachment(
 		{ kind: "invoice", project, invoice },
 		options.attachEslog,
@@ -212,7 +214,7 @@ export interface PreparedEmail {
 }
 
 export async function prepareKeysEmail(project: ProjectRow, invoice: InvoiceRow, groups: KeyGroup[]): Promise<PreparedEmail> {
-	const brand = await brandFor(project);
+	const brand = await brandFor({ ...project, language: orderLanguage(invoice, project.language) });
 	const content = keysEmail(brand, { reference: invoice.reference }, groups, payUrl(invoice), emailDesignOf(project).templates.keys);
 
 	return { senderName: brand.merchant, replyTo: brand.replyTo, ...content };

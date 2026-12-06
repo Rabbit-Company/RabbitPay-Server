@@ -19,6 +19,7 @@ import { isSlug } from "../../store/config";
 import { portalAccess } from "../../workforce/tickets";
 import { storeBySlug, storeUrl } from "../../store/store";
 import { paymentStatusOf } from "../../store/orders";
+import { orderLanguage } from "../../store/order-language";
 import { readAddress, writeProfile, type ProfileFields } from "../../store/checkout";
 import { isCustomerType } from "../../tax";
 import type { CreditNoteRow, CustomerProfileRow, InvoiceRow, ProjectRow, StoreOrderRow } from "../../database/models";
@@ -176,7 +177,7 @@ Server.app.get("/api/v1/customer/invoices", CustomerAuth.required(), async (ctx)
 			outstanding: outstandingOf(row),
 			issued: row.issued_at ?? row.created,
 			due_date: row.due_date,
-			language: row.language,
+			language: orderLanguage(row, row.language),
 			date_format: row.date_format,
 			timezone: row.timezone,
 		})),

@@ -7,6 +7,7 @@ import Utils from "../../utils";
 import Validate from "../../validate";
 import { ErrorCode } from "../../errors";
 import { Logger } from "../../logger";
+import { isLanguage } from "../../i18n";
 import { DAY, hasCapacity, hasStorageCapacity } from "../../licensing";
 import { brandingOf } from "../../branding";
 import { availableFor } from "../../payments/methods";
@@ -21,7 +22,7 @@ import { queueInvoiceEmail } from "../../email/messages";
 import { notifyStoreOrder } from "../../notifications/sales";
 import { documentStorage } from "../../document-storage";
 import { brandImages, imagePath, storeBySlug, type LoadedStore } from "../../store/store";
-import { isSlug } from "../../store/config";
+import { isSlug, localizeDefaults } from "../../store/config";
 import {
 	attributesOf,
 	categoriesOf,
@@ -88,6 +89,11 @@ function publicQuote(quote: Quote) {
 }
 
 async function shopperLanguage(ctx: Context<AppState>, store: LoadedStore): Promise<StoreLanguage | null> {
+	if (ctx.query().get("embed") === "1" && ctx.query().get("lang") !== null && !isLanguage(ctx.query().get("lang"))) return null;
+	if (ctx.query().get("embed") === "1" && ctx.query().get("lang") === "en") {
+		const english = (await storeLanguages(store.project.uuid)).find((language) => language.code === "en");
+		if (english && store.config.language !== "en") return english;
+	}
 	return await contentLanguage(store.project.uuid, store.config.language, ctx.query().get("lang"));
 }
 
@@ -121,10 +127,14 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 		storeLanguages(store.project.uuid),
 		checkoutCurrencies(store),
 	]);
-	const offered = offeredLanguages(languages, store.config.language);
+	const embed = ctx.query().get("embed") === "1";
+	const offered = offeredLanguages(languages, store.config.language).filter((language) => !embed || isLanguage(language.code));
+	if (embed && !offered.some((language) => language.code === "en")) offered.push(languages.find((language) => language.code === "en")!);
 	const requested = ctx.query().get("lang");
 	const active = offered.find((language) => language.code === requested) ?? offered[0];
 	const translated = active && active.code !== store.config.language ? active : null;
+	const baseConfig =
+		embed && active?.code === "en" ? { ...localizeDefaults({ ...store.config, language: "en" }, store.seller), language: store.config.language } : store.config;
 	const shown = await translatedCategories(store.project.uuid, categories, translated?.code ?? null);
 	const direct = new Map(counts.map((row) => [row.category, Number(row.count)]));
 
@@ -135,7 +145,7 @@ Server.app.get("/api/v1/store/:slug", browseLimit, async (ctx) => {
 		currency: store.project.currency,
 		currencies,
 		timezone: store.project.timezone,
-		config: translated ? localizeConfig(store.config, translated.content) : store.config,
+		config: translated ? localizeConfig(baseConfig, translated.content) : baseConfig,
 		languages: offered.map((language) => ({ code: language.code, name: language.name })),
 		language: { code: active?.code ?? store.config.language, strings: active?.strings ?? {} },
 		logo: images.logo,
@@ -311,8 +321,10 @@ Server.app.post("/api/v1/store/:slug/quote", cartLimit, async (ctx) => {
 	const coupon = code ? await couponByCode(store.project.uuid, code) : null;
 	const currency = await chosenCurrency(store, data.currency);
 
-	const quote = await quoteCart(store, lines, shipping, buyer ? { country, customer_type: type, vat_number: vat } : null, coupon, currency);
-	const visible = await translatedQuote(publicQuote(quote), await shopperLanguage(ctx, store));
+	const selected = await shopperLanguage(ctx, store);
+	const language = selected?.code ?? store.config.language;
+	const quote = await quoteCart(store, lines, shipping, buyer ? { country, customer_type: type, vat_number: vat } : null, coupon, currency, language);
+	const visible = await translatedQuote(publicQuote(quote), selected);
 	return Utils.ok(ctx, { ...visible, coupon_issue: code && !coupon ? "unknown" : quote.coupon_issue });
 });
 
@@ -362,6 +374,7 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 	const store = await openStore(ctx);
 	if (!store) return Utils.fail(ctx, ErrorCode.STORE_NOT_FOUND);
 	const email = CustomerAuth.email(ctx);
+	const language = (await shopperLanguage(ctx, store))?.code ?? store.config.language;
 
 	const data = await readJson(ctx);
 	const input = data ? readCheckout(data, store) : null;
@@ -382,7 +395,8 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 			vat_number: input.customer.vat_number,
 		},
 		coupon,
-		currency
+		currency,
+		language
 	);
 	if (currency !== null && quote.currency !== currency) return Utils.fail(ctx, ErrorCode.RATE_UNAVAILABLE);
 	const problem = checkoutProblem(input, quote);
@@ -427,6 +441,7 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 					notes: null,
 					metadata: {
 						store: store.settings.slug,
+						store_language: language,
 						order: number,
 						terms_accepted_at: now,
 						...(quote.withdrawal_waiver ? { withdrawal_waived_at: now } : {}),

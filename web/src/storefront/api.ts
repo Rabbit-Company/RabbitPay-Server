@@ -202,9 +202,11 @@ async function read<T>(response: Response): Promise<T> {
 }
 
 let shopperLanguage: string | null = null;
+let shopperEmbed = false;
 
-export function useShopperLanguage(code: string | null) {
+export function useShopperLanguage(code: string | null, embed = false) {
 	shopperLanguage = code;
+	shopperEmbed = embed;
 }
 
 function path(slug: string, rest = ""): string {
@@ -212,8 +214,11 @@ function path(slug: string, rest = ""): string {
 }
 
 function translated(slug: string, rest: string): string {
-	if (shopperLanguage === null) return path(slug, rest);
-	return path(slug, `${rest}${rest.includes("?") ? "&" : "?"}lang=${encodeURIComponent(shopperLanguage)}`);
+	const params = new URLSearchParams();
+	if (shopperLanguage !== null) params.set("lang", shopperLanguage);
+	if (shopperEmbed) params.set("embed", "1");
+	if (params.size === 0) return path(slug, rest);
+	return path(slug, `${rest}${rest.includes("?") ? "&" : "?"}${params}`);
 }
 
 function productQuery(query: ProductQuery): string {
@@ -232,8 +237,11 @@ function productQuery(query: ProductQuery): string {
 }
 
 export const StoreApi = {
-	async store(slug: string, language: string | null = null) {
-		return await read<Storefront>(await customerFetch(path(slug, language ? `?lang=${encodeURIComponent(language)}` : "")));
+	async store(slug: string, language: string | null = null, embed = false) {
+		const params = new URLSearchParams();
+		if (language) params.set("lang", language);
+		if (embed) params.set("embed", "1");
+		return await read<Storefront>(await customerFetch(path(slug, params.size > 0 ? `?${params}` : "")));
 	},
 	async products(slug: string, query: ProductQuery) {
 		return await read<ProductPage>(await customerFetch(translated(slug, `/products${productQuery(query)}`)));
@@ -254,7 +262,7 @@ export const StoreApi = {
 		return await read<Quote>(await customerFetch(translated(slug, "/quote"), body));
 	},
 	async checkout(slug: string, body: CheckoutRequest) {
-		return await read<{ invoice: string; reference: string; total_amount: number; currency: string }>(await customerFetch(path(slug, "/checkout"), body));
+		return await read<{ invoice: string; reference: string; total_amount: number; currency: string }>(await customerFetch(translated(slug, "/checkout"), body));
 	},
 	async order(slug: string, invoice: string) {
 		return await read<StoreOrder>(await customerFetch(path(slug, `/orders/${encodeURIComponent(invoice)}`)));

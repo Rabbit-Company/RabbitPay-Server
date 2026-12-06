@@ -4,7 +4,9 @@ import { append, el } from "../dom";
 import { coinAmount } from "../../../server/units";
 import { qrBlock, qrCaption } from "../qr";
 import { bankDetailRows } from "../../../server/payments/bank-accounts";
-import { formatDate, formatDateTime, formatMoney, toMinorUnits } from "../money";
+import { formatDateTime, toMinorUnits } from "../money";
+import { formatDateIn, formatMoneyIn } from "../../../server/formats";
+import { isUiLanguage, translate } from "../i18n/dictionary";
 import { type DateFormat, type TimeFormat } from "../../../server/formats";
 import { reportError, toast } from "../ui";
 import { translator, type TranslationKey } from "../../../server/i18n";
@@ -70,7 +72,7 @@ function rateNote(instruction: PaymentInstruction, invoice: PublicInvoice, coin:
 
 	return t("pay.rate_with_price", {
 		base,
-		price: formatMoney(toMinorUnits(instruction.exchange_rate, invoice.currency), invoice.currency),
+		price: formatMoneyIn(toMinorUnits(instruction.exchange_rate, invoice.currency), invoice.currency, invoice.language),
 		ticker: coin.ticker,
 	});
 }
@@ -192,7 +194,11 @@ function instructionCard(instruction: PaymentInstruction, invoice: PublicInvoice
 
 		append(card, [
 			el("h3", {}, t("processor.bank_transfer")),
-			el("p", { class: "muted" }, t("pay.send_to_account", { amount: formatMoney(Number(instruction.amount ?? 0), instruction.currency ?? invoice.currency) })),
+			el(
+				"p",
+				{ class: "muted" },
+				t("pay.send_to_account", { amount: formatMoneyIn(Number(instruction.amount ?? 0), instruction.currency ?? invoice.currency, invoice.language) })
+			),
 			expiry,
 			instruction.qr ? qrBlock(instruction.qr, qrCaption(instruction.qr.format, invoice.language)) : null,
 			account ? copyRow(t("bank.account_holder"), account.holder, t) : null,
@@ -252,7 +258,9 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 		const back = returnPath();
 		footer.replaceChildren(
 			...[
-				back ? el("a", { class: "button ghost pay-back", href: back }, ui("shop.back_to_order")) : null,
+				back
+					? el("a", { class: "button ghost pay-back", href: back }, translate(isUiLanguage(invoice.language) ? invoice.language : "en", "shop.back_to_order"))
+					: null,
 				poweredBy(invoice.branding, t("brand.powered_by")),
 			].filter((node): node is HTMLElement => node !== null)
 		);
@@ -261,7 +269,7 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 		const unissued = order || proforma;
 		const settled = invoice.status === "paid" || (proforma && invoice.outstanding <= 0);
 		const closed = invoice.status === "canceled";
-		const date = formatDate(invoice.due_date, invoice.date_format as DateFormat, invoice.timezone);
+		const date = formatDateIn(invoice.due_date, invoice.date_format as DateFormat, invoice.language, invoice.timezone);
 
 		const summary = el(
 			"div",
@@ -269,7 +277,12 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 			el(
 				"div",
 				{ class: "pay-head" },
-				el("div", {}, el("p", { class: "muted" }, invoice.merchant), el("h1", {}, formatMoney(invoice.outstanding || invoice.total_amount, invoice.currency))),
+				el(
+					"div",
+					{},
+					el("p", { class: "muted" }, invoice.merchant),
+					el("h1", {}, formatMoneyIn(invoice.outstanding || invoice.total_amount, invoice.currency, invoice.language))
+				),
 				statusPill(unissued && invoice.status === "draft" ? (settled ? "paid" : "open") : invoice.status, t)
 			),
 			el(
@@ -288,21 +301,21 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 					"div",
 					{ class: "totals-row" },
 					el("span", {}, t("invoice.total")),
-					el("span", { class: "mono" }, formatMoney(invoice.total_amount, invoice.currency))
+					el("span", { class: "mono" }, formatMoneyIn(invoice.total_amount, invoice.currency, invoice.language))
 				),
 				invoice.paid_amount > 0
 					? el(
 							"div",
 							{ class: "totals-row" },
 							el("span", {}, t("invoice.paid")),
-							el("span", { class: "mono" }, formatMoney(invoice.paid_amount, invoice.currency))
+							el("span", { class: "mono" }, formatMoneyIn(invoice.paid_amount, invoice.currency, invoice.language))
 						)
 					: null,
 				el(
 					"div",
 					{ class: "totals-row grand" },
 					el("span", {}, t("invoice.outstanding")),
-					el("span", { class: "mono" }, formatMoney(invoice.outstanding, invoice.currency))
+					el("span", { class: "mono" }, formatMoneyIn(invoice.outstanding, invoice.currency, invoice.language))
 				)
 			),
 			el("p", { class: "muted" }, unissued ? t("pay.pay_by", { date }) : t("pay.due_on", { date })),
@@ -325,7 +338,7 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 									"li",
 									{},
 									el("span", {}, `${item.description} x ${quantityWithUnit(String(item.quantity), item.unit, invoice.language)}`),
-									el("span", { class: "mono" }, formatMoney(item.total_price, invoice.currency))
+									el("span", { class: "mono" }, formatMoneyIn(item.total_price, invoice.currency, invoice.language))
 								)
 							)
 						)

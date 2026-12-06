@@ -62,7 +62,7 @@ function digest(data: Uint8Array): string {
 	return new Bun.CryptoHasher("sha256").update(data).digest("hex");
 }
 
-export async function prepareIssuePresentation(project: ProjectRow): Promise<PreparedIssuePresentation> {
+export async function prepareIssuePresentation(project: ProjectRow, language = project.language): Promise<PreparedIssuePresentation> {
 	const company = await companyFor(project.uuid);
 	const methods = await availableFor(project.uuid);
 	const branding = brandingOf(project);
@@ -82,7 +82,7 @@ export async function prepareIssuePresentation(project: ProjectRow): Promise<Pre
 		tax_country: project.tax_country,
 		vat_exemption_note: project.vat_exemption_note,
 		formats: { date: project.date_format, time: project.time_format, timezone: project.timezone },
-		language: project.language,
+		language,
 		branding: { white_label: branding.white_label, logo_storage_key: logoStorageKey, logo_content_type: logo?.type ?? null },
 		issuer_visible: Boolean(project.invoice_issuer_details),
 		bank_config: methods.some((method) => method.processor === "bank_transfer") ? await configFor(project.uuid, "bank_transfer") : null,

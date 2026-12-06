@@ -9,6 +9,7 @@ import { categoriesOf, descendantsOf, presentCards, productBySlug, translatedRow
 import { imagesOf } from "./images";
 import { localizeConfig, offeredLanguages, storeLanguages, type StoreLanguage } from "./languages";
 import { productTexts, translatedCategories } from "./translations";
+import { isLanguage } from "../i18n";
 import type { Availability } from "./config";
 import type { ProjectRow, StoreSettingsRow } from "../database/models";
 
@@ -50,9 +51,11 @@ interface StoreLanguages {
 	translated: StoreLanguage | null;
 }
 
-async function languagesOf(store: LoadedStore, requested: string | null): Promise<StoreLanguages> {
+async function languagesOf(store: LoadedStore, requested: string | null, embed = false): Promise<StoreLanguages> {
 	const main = store.config.language;
-	const offered = offeredLanguages(await storeLanguages(store.project.uuid), main);
+	const languages = await storeLanguages(store.project.uuid);
+	const offered = offeredLanguages(languages, main).filter((language) => !embed || isLanguage(language.code));
+	if (embed && !offered.some((language) => language.code === "en")) offered.push(languages.find((language) => language.code === "en")!);
 	return {
 		codes: [main, ...offered.filter((language) => language.code !== main).map((language) => language.code)],
 		translated: offered.find((language) => language.code === requested && language.code !== main) ?? null,
@@ -85,13 +88,19 @@ export async function storeLocation(store: LoadedStore, path: string, search: UR
 	const prefixed = segment !== null && isLanguageCode(segment[1]) && isStorePath(segment[2] ?? "/");
 	const rest = prefixed ? (segment[2] ?? "/") : path;
 	const requested = prefixed ? segment[1]! : search.get("lang");
+	if (requested === null && rest.startsWith("/embed/") && store.config.language !== "en") {
+		const tail = search.size > 0 ? `?${search}` : "";
+		return { redirect: `${localPath(root, rest, "en")}${tail}` };
+	}
 	if (requested === null || !isStorePath(rest)) return { path: rest, language: null };
+	if (rest.startsWith("/embed/") && isLanguage(requested) && requested === store.config.language && !prefixed) return { path: rest, language: null };
 
-	const language = (await languagesOf(store, requested)).translated?.code ?? null;
+	const language = (await languagesOf(store, requested, rest.startsWith("/embed/"))).translated?.code ?? null;
 	if (prefixed && language !== null && !search.has("lang")) return { path: rest, language };
 
 	const query = new URLSearchParams(search);
 	query.delete("lang");
+	if (rest.startsWith("/embed/") && isLanguage(requested) && requested === store.config.language) query.set("lang", requested);
 	const tail = query.size > 0 ? `?${query}` : "";
 	return { redirect: `${localPath(root, rest, language)}${tail}` };
 }
@@ -115,7 +124,7 @@ function decimal(amount: number, currency: string): string {
 
 export async function storePageMeta(store: LoadedStore, path: string, requested: string | null): Promise<StorePageMeta> {
 	const projectId = store.project.uuid;
-	const { codes, translated } = await languagesOf(store, requested);
+	const { codes, translated } = await languagesOf(store, requested, path.startsWith("/embed/"));
 	const code = translated?.code ?? null;
 	const language = code ?? store.config.language;
 	const config = translated ? localizeConfig(store.config, translated.content) : store.config;

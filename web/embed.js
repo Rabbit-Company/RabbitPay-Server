@@ -34,7 +34,7 @@
 		var query = [];
 		var quantity = Number(settings.quantity);
 		if (Number.isInteger(quantity) && quantity > 1) query.push("quantity=" + quantity);
-		if (settings.language) query.push("lang=" + encodeURIComponent(settings.language));
+		query.push("lang=" + encodeURIComponent(settings.language || "en"));
 		if (settings.currency) {
 			if (!/^[A-Za-z]{3}$/.test(settings.currency)) throw new Error('RabbitPay: the currency must be a code such as "USD"');
 			query.push("currency=" + settings.currency.toUpperCase());

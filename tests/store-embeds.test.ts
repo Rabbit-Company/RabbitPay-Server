@@ -19,6 +19,8 @@ const { setTransport } = await import("../server/email/mailer");
 const { default: Auth } = await import("../server/auth");
 const { generateLicenseCode } = await import("../server/licensing");
 const { deliverPendingKeys } = await import("../server/key-delivery");
+const { invoiceDocument } = await import("../server/invoice-document");
+const { issueSnapshotFor } = await import("../server/invoice-snapshot");
 const { parseStoredConfig, embedOrigin } = await import("../server/store/config");
 const { CUSTOMER_CODE_ATTEMPTS } = await import("../server/customer-auth");
 
@@ -334,5 +336,81 @@ describe("store embeds", () => {
 		expect(key.status).toBe("delivered");
 		const [order] = await Database`SELECT fulfillment FROM store_orders WHERE invoice = ${placed.data.invoice}`;
 		expect(order.fulfillment).toBe("pending");
+	});
+
+	test("keeps an English embed checkout in English on a Slovenian store and invoice", async () => {
+		expect((await call("PATCH", base(), ownerToken, { language: "sl" })).error).toBe(0);
+		const state = await call("GET", `${base()}/store`, ownerToken);
+		expect((await call("PUT", `${base()}/store`, ownerToken, { slug, enabled: true, config: { ...state.data.config, language: "sl" } })).error).toBe(0);
+		const english = await call("GET", `/store/${slug}?lang=en&embed=1`);
+		expect(english.data.language.code).toBe("en");
+		expect(english.data.languages.map((entry: { code: string }) => entry.code)).toContain("en");
+		expect(english.data.config.pages.find((entry: { slug: string }) => entry.slug === "terms").title).toBe("Terms of sale");
+		expect((await call("GET", `/store/${slug}?lang=en`)).data.language.code).toBe("sl");
+		const embed = await page(`/shop/${slug}/embed/passky-premium-eu?lang=en`);
+		expect(embed.status).toBe(301);
+		expect(embed.headers.get("location")).toContain(`/shop/${slug}/en/embed/passky-premium-eu`);
+		expect((await page(`/shop/${slug}/embed/passky-premium-eu`)).headers.get("location")).toContain(`/shop/${slug}/en/embed/passky-premium-eu`);
+		expect((await page(`/shop/${slug}/embed/passky-premium-eu?lang=sl`)).status).toBe(200);
+
+		expect((await call("POST", `${base()}/items/${license}/keys`, ownerToken, { keys: "EU-KEY-ENGLISH" })).error).toBe(0);
+		const email = "english@example.com";
+		expect((await call("POST", "/customer/auth/request", undefined, { email, store: slug, language: "en" })).error).toBe(0);
+		const loginSubject = messages.at(-1)!.subject;
+		expect(loginSubject).toStartWith("Your sign in link");
+		const session = (await call("POST", "/customer/auth/verify-code", undefined, { email, code: lastCode() })).data.token;
+		const placed = await call("POST", `/store/${slug}/checkout?lang=en&embed=1`, session, {
+			lines: [{ product: license, quantity: 1 }],
+			shipping: null,
+			customer: { ...address, country: "SI", customer_type: "individual", company: null, vat_number: null, tax_number: null },
+			delivery: null,
+			note: null,
+			accept_terms: true,
+			waive_withdrawal: true,
+			save_profile: false,
+		});
+		expect(placed.status).toBe(201);
+		const [draft] = await Database`SELECT * FROM invoices WHERE uuid = ${placed.data.invoice}`;
+		expect(JSON.parse(draft.metadata).store_language).toBe("en");
+		const [projectRow] = await Database`SELECT * FROM projects WHERE uuid = ${project}`;
+		expect((await invoiceDocument(projectRow, draft)).language).toBe("en");
+		expect((await call("GET", `/public/invoices/${placed.data.invoice}`)).data.language).toBe("en");
+		const [orderEmail] = await Database`SELECT subject, attachment_name FROM email_messages WHERE invoice = ${placed.data.invoice} AND kind = 'order_placed'`;
+		expect(orderEmail.subject).toStartWith("Your order");
+		expect(orderEmail.attachment_name).toStartWith("Order confirmation");
+
+		expect(
+			(await call("POST", `${base()}/transactions`, ownerToken, { invoice: placed.data.invoice, processor: "bank_transfer", amount: placed.data.total_amount }))
+				.error
+		).toBe(0);
+		await deliverPendingKeys();
+		expect((await issueSnapshotFor(placed.data.invoice))?.settings.language).toBe("en");
+		const [issued] = await Database`SELECT * FROM invoices WHERE uuid = ${placed.data.invoice}`;
+		expect((await invoiceDocument(projectRow, issued)).language).toBe("en");
+		const customerInvoices = await call("GET", "/customer/invoices", session);
+		expect(customerInvoices.data.invoices.find((row: { uuid: string }) => row.uuid === placed.data.invoice).language).toBe("en");
+		const queued =
+			await Database`SELECT kind, subject, attachment_name FROM email_messages WHERE invoice = ${placed.data.invoice} AND kind IN ('invoice', 'keys')`;
+		expect(queued.map((row: { kind: string }) => row.kind).sort()).toEqual(["invoice", "keys"]);
+		expect(queued.find((row: { kind: string }) => row.kind === "invoice").subject).toStartWith("Invoice");
+		expect(queued.find((row: { kind: string }) => row.kind === "invoice").attachment_name).toStartWith("Invoice");
+		expect(queued.find((row: { kind: string }) => row.kind === "keys").subject).toStartWith("Your keys");
+
+		const slEmail = "slovenian@example.com";
+		const slSession = (await call("POST", "/customer/auth/verify-code", undefined, { email: slEmail, code: await requestCode(slEmail) })).data.token;
+		const slOrder = await call("POST", `/store/${slug}/checkout`, slSession, {
+			lines: [{ product: mug, quantity: 1 }],
+			shipping: null,
+			customer: { ...address, country: "SI", customer_type: "individual", company: null, vat_number: null, tax_number: null },
+			delivery: address,
+			note: null,
+			accept_terms: true,
+			waive_withdrawal: false,
+			save_profile: false,
+		});
+		expect(slOrder.status).toBe(201);
+		expect((await call("GET", `/public/invoices/${slOrder.data.invoice}`)).data.language).toBe("sl");
+		const [slEmailRow] = await Database`SELECT subject FROM email_messages WHERE invoice = ${slOrder.data.invoice} AND kind = 'order_placed'`;
+		expect(slEmailRow.subject).toStartWith("Vaše naročilo");
 	});
 });

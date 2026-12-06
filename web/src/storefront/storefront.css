@@ -2865,6 +2865,12 @@ html.sf-embedded body {
 .sf-embed-main {
 	padding: 1.25rem;
 }
+.sf-embed-main > .sf-language {
+	display: flex;
+	justify-content: flex-end;
+	max-width: 520px;
+	margin: 0 auto 1rem;
+}
 .sf-embed-body {
 	display: flex;
 	flex-direction: column;

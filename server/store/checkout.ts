@@ -7,6 +7,7 @@ import { calculateTotals, taxIncluded, type InvoiceItemInput } from "../invoicin
 import { convertedPrice, customAmountRate, sellerOf } from "../pos-sale";
 import { isCustomerType, suggestTax, type BuyerTax } from "../tax";
 import { imagesOf } from "./images";
+import { productTexts } from "./translations";
 import { availabilityOf, grossOf, needsShipping, pricingFor, productsByItem, storeNameOf, taxRateFor, type Availability, type ProductRow } from "./catalog";
 import { imagePath, type LoadedStore } from "./store";
 import { couponIssue, grossDiscountOf, productsOf, type CouponIssue } from "./coupons";
@@ -260,7 +261,8 @@ export async function quoteCart(
 	shippingId: string | null,
 	buyer: BuyerInput | null,
 	coupon: StoreCouponRow | null = null,
-	currency: string | null = null
+	currency: string | null = null,
+	language: string = store.config.language
 ): Promise<Quote> {
 	const products = await productsByItem(
 		store.project.uuid,
@@ -268,7 +270,14 @@ export async function quoteCart(
 	);
 	const found = lines.filter((line) => products.has(line.product));
 	const rows = found.map((line) => products.get(line.product)!);
-	const [pricing, images] = await Promise.all([pricingFor(store.project.currency, rows), imagesOf(rows.map((row) => row.uuid))]);
+	const [pricing, images, texts] = await Promise.all([
+		pricingFor(store.project.currency, rows),
+		imagesOf(rows.map((row) => row.uuid)),
+		productTexts(
+			rows.map((row) => row.uuid),
+			language === store.config.language ? null : language
+		),
+	]);
 	const tax = buyerOf(buyer);
 	// Prices, shipping thresholds and coupons are set in the store currency. A quote in another currency
 	// works everything out in the store currency and converts each amount the customer pays.
@@ -285,6 +294,7 @@ export async function quoteCart(
 
 	for (const line of found) {
 		const row = products.get(line.product)!;
+		const name = texts.get(row.uuid)?.name ?? (language === store.config.language ? row.name : storeNameOf(row));
 		const license = parseLicenseProduct(row.license);
 		const choice = license ? readLicenseChoice(license, line.license) : null;
 		const tooSmall = license && !choice ? readEnteredChoice(license, line.license) : null;
@@ -312,7 +322,7 @@ export async function quoteCart(
 		quoted.push({
 			product: row.uuid,
 			slug: row.slug,
-			name: storeNameOf(row),
+			name: texts.get(row.uuid)?.name ?? storeNameOf(row),
 			sku: row.sku,
 			image: firstImage ? imagePath(firstImage) : null,
 			quantity: line.quantity,
@@ -343,7 +353,7 @@ export async function quoteCart(
 		}
 
 		invoiceItems.push({
-			description: license && choice ? `${row.name} (${describeLicense(store.project.language, license, choice)})` : row.name,
+			description: license && choice ? `${name} (${describeLicense(language, license, choice)})` : name,
 			quantity: line.quantity,
 			unit_price: Math.round((gross - taxIncluded(gross, suggestion.rate)) / line.quantity),
 			tax_rate: suggestion.rate,
