@@ -292,12 +292,47 @@ describe("store embeds", () => {
 		await deliverPendingKeys();
 		const delivered = await Database`SELECT secret, status FROM item_keys WHERE item = ${license} AND invoice = ${placed.data.invoice}`;
 		expect(delivered.map((key: { status: string }) => key.status)).toEqual(["delivered", "delivered"]);
+		const [order] = await Database`SELECT fulfillment FROM store_orders WHERE invoice = ${placed.data.invoice}`;
+		expect(order.fulfillment).toBe("delivered");
+		expect((await call("GET", `${base()}/store/orders/${placed.data.invoice}`, ownerToken)).data.fulfillment).toBe("delivered");
 		const [left] = await Database`SELECT COUNT(*) AS count FROM item_keys WHERE item = ${license} AND status = 'available'`;
 		expect(Number(left.count)).toBe(1);
 		const [issued] = await Database`SELECT status, reference FROM invoices WHERE uuid = ${placed.data.invoice}`;
 		expect(issued.status).toBe("paid");
 		expect(issued.reference).not.toStartWith("ORDER-");
-		const queued = (await Database`SELECT body_text FROM email_messages WHERE invoice = ${placed.data.invoice}`) as { body_text: string }[];
+		const queued = (await Database`SELECT kind, body_text FROM email_messages WHERE invoice = ${placed.data.invoice}`) as { kind: string; body_text: string }[];
 		expect(queued.some((message) => delivered.every((key: { secret: string }) => message.body_text.includes(key.secret)))).toBe(true);
+		expect(queued.filter((message) => message.kind === "keys")).toHaveLength(1);
+		expect(queued.filter((message) => message.kind === "order_shipped" || message.kind === "order_delivered")).toHaveLength(0);
+		await deliverPendingKeys();
+		expect(await Database`SELECT kind FROM email_messages WHERE invoice = ${placed.data.invoice} AND kind = 'keys'`).toHaveLength(1);
+	});
+
+	test("leaves a mixed key and physical order for manual fulfillment", async () => {
+		const email = "mixed@example.com";
+		const session = (await call("POST", "/customer/auth/verify-code", undefined, { email, code: await requestCode(email) })).data.token;
+		const placed = await call("POST", `/store/${slug}/checkout`, session, {
+			lines: [
+				{ product: license, quantity: 1 },
+				{ product: mug, quantity: 1 },
+			],
+			shipping: null,
+			customer: { ...address, customer_type: "individual", company: null, vat_number: null, tax_number: null },
+			delivery: address,
+			note: null,
+			accept_terms: true,
+			waive_withdrawal: true,
+			save_profile: false,
+		});
+		expect(placed.status).toBe(201);
+		expect(
+			(await call("POST", `${base()}/transactions`, ownerToken, { invoice: placed.data.invoice, processor: "bank_transfer", amount: placed.data.total_amount }))
+				.error
+		).toBe(0);
+		await deliverPendingKeys();
+		const [key] = await Database`SELECT status FROM item_keys WHERE invoice = ${placed.data.invoice} AND item = ${license}`;
+		expect(key.status).toBe("delivered");
+		const [order] = await Database`SELECT fulfillment FROM store_orders WHERE invoice = ${placed.data.invoice}`;
+		expect(order.fulfillment).toBe("pending");
 	});
 });

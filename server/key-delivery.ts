@@ -60,6 +60,21 @@ export async function deliverKeysFor(invoiceId: string): Promise<number> {
 		if (claimed.count === 0) return 0;
 
 		if (prepared) await queueKeysEmail(tx, project, invoice, { prepared, to: recipient!, sentBy: null });
+		if (prepared) {
+			const lines = (await tx`
+				SELECT ii.quantity, c.delivers_keys, COUNT(k.uuid) AS delivered
+				FROM invoice_items ii LEFT JOIN catalog_items c ON c.uuid = ii.item
+					LEFT JOIN item_keys k ON k.invoice_item = ii.uuid AND k.status = 'delivered'
+				WHERE ii.invoice = ${invoiceId}
+				GROUP BY ii.uuid, ii.quantity, c.delivers_keys
+			`) as { quantity: number; delivers_keys: number | null; delivered: number }[];
+			if (lines.length > 0 && lines.every((line) => Number(line.delivers_keys) === 1 && Number(line.delivered) >= Math.ceil(Number(line.quantity)))) {
+				await tx`
+					UPDATE store_orders SET fulfillment = 'delivered', updated = ${timestamp}
+					WHERE invoice = ${invoiceId} AND fulfillment IN ('pending', 'processing')
+				`;
+			}
+		}
 		return claimed.count;
 	});
 

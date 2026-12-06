@@ -167,6 +167,9 @@ deleted under Invoices, only canceled from the store's Orders tab.
 The Orders tab lists store orders with a "paid, to ship" view.
 Moving an order to preparing, shipped (with a tracking link) or delivered can
 email the customer. Canceling an order that is not shipped returns the stock.
+An order containing only license key products is marked delivered when all its
+keys are queued for email. This does not send a separate order delivery email.
+An order that also contains other products stays in the normal fulfillment flow.
 An order waiting for payment is canceled without an invoice. One whose invoice
 was issued by hand under Invoices is canceled with a credit note. A paid order
 is refunded separately under Payments. Search finds orders by order number,

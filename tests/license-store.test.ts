@@ -279,6 +279,8 @@ describe("license products", () => {
 
 		const delivered = await Database`SELECT secret, status FROM item_keys WHERE invoice = ${order} ORDER BY secret`;
 		expect(delivered.map((row: { status: string }) => row.status)).toEqual(["delivered", "delivered"]);
+		const [storeOrder] = await Database`SELECT fulfillment FROM store_orders WHERE invoice = ${order}`;
+		expect(storeOrder.fulfillment).toBe("delivered");
 		const [email] = await Database`SELECT recipient, body_text FROM email_messages WHERE invoice = ${order} AND kind = 'keys'`;
 		expect(email.recipient).toBe("self-host@example.com");
 		expect(email.body_text).toContain(keys[1].code);
