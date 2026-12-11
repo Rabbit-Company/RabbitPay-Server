@@ -260,11 +260,12 @@ function selfHosting(): HTMLElement {
 		["archive", "landing.host_backups"],
 		["brush", "landing.host_white_label"],
 	];
+	const raw = "https://raw.githubusercontent.com/Rabbit-Company/RabbitPay-Server/main";
 	const commands = [
-		"git clone https://github.com/Rabbit-Company/RabbitPay-Server",
-		"cd RabbitPay-Server",
-		"cp .env.example .env",
-		"docker compose up -d --build",
+		"mkdir rabbitpay && cd rabbitpay",
+		`curl -fsSLO ${raw}/docker-compose.yml`,
+		`curl -fsSL -o .env ${raw}/.env.example`,
+		"docker compose up -d",
 	];
 	return el(
 		"div",

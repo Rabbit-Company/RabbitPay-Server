@@ -28,11 +28,27 @@ becomes the server administrator and gets an Admin link in the header.
 
 ## Docker Compose
 
-Copy `.env.example` to `.env`, set `RABBITPAY_MASTER_KEY`, then start RabbitPay:
+Download the compose file and the example settings into an empty folder:
 
 ```bash
-docker compose up -d --build
+mkdir rabbitpay && cd rabbitpay
+curl -fsSLO https://raw.githubusercontent.com/Rabbit-Company/RabbitPay-Server/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/Rabbit-Company/RabbitPay-Server/main/.env.example
 ```
+
+Set `RABBITPAY_MASTER_KEY` in `.env`, then start RabbitPay:
+
+```bash
+docker compose up -d
+```
+
+The compose file runs the `rabbitcompany/rabbitpay-server` image from Docker Hub.
+`latest` follows the main branch, and each release is tagged as `1.2.3`, `1.2` and `1`.
+Pin `1.2` in production to get fixes without new features. Update with
+`docker compose pull` followed by `docker compose up -d`.
+
+To build the image from a clone of the repository instead, use
+`docker compose -f docker-compose-build-from-source.yml up -d --build`.
 
 The compose file mounts the local `data` folder at `/app/data`. SQLite files are stored directly in `data` and invoice PDFs are stored in `data/invoices`. Back up the complete `data` folder together with the master key.
 

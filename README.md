@@ -71,21 +71,31 @@ and signed webhooks for invoice and payment events.
 ### Docker Compose
 
 ```bash
-git clone https://github.com/Rabbit-Company/RabbitPay-Server.git
-cd RabbitPay-Server
-cp .env.example .env
+mkdir rabbitpay && cd rabbitpay
+curl -fsSLO https://raw.githubusercontent.com/Rabbit-Company/RabbitPay-Server/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/Rabbit-Company/RabbitPay-Server/main/.env.example
 ```
 
 Set `RABBITPAY_MASTER_KEY` in `.env` to a random value of at least 32
 characters, for example the output of `openssl rand -base64 48`. Then start it:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open <http://localhost:8085> and register. The first account becomes the
 administrator of the server. Data is kept in the `data` folder next to the
 compose file.
+
+The compose file uses the
+[`rabbitcompany/rabbitpay-server`](https://hub.docker.com/r/rabbitcompany/rabbitpay-server)
+image from Docker Hub. `latest` follows the main branch. For production, pin a
+release such as `rabbitcompany/rabbitpay-server:1.0`, which gets fixes within
+that version. To update, run `docker compose pull` and then
+`docker compose up -d`.
+
+To build the image yourself instead, clone the repository and use
+`docker compose -f docker-compose-build-from-source.yml up -d --build`.
 
 ### From source
 
