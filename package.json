@@ -12,6 +12,7 @@
 		"documents:encrypt": "bun run server/storage-cli.ts encrypt-documents",
 		"logs:export": "bun run server/storage-cli.ts export-access-logs",
 		"license:keygen": "bun run server/license-cli.ts keygen",
+		"db:copy": "bun run server/database-cli.ts copy",
 		"help:shots": "bun run tools/help-shots/run.ts",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p web",
 		"format": "bun fmt",

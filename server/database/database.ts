@@ -1,7 +1,7 @@
 import { SQL } from "bun";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { databaseDialect } from "./dialect";
+import { databaseDialect, sqlitePath } from "./dialect";
 import { migrate } from "./migrations";
 import { Logger } from "../logger";
 import { numericClient } from "./client";
@@ -42,13 +42,7 @@ function serializeTransactions() {
 if (dialect === "sqlite") serializeTransactions();
 
 export function sqliteFile(connection = databaseConnection): string | null {
-	if (databaseDialect(connection) !== "sqlite") return null;
-	const path = connection
-		.replace(/^sqlite:(\/\/)?/, "")
-		.replace(/^file:\/\//, "")
-		.split("?")[0];
-	if (path === "" || path === ":memory:" || path.includes("mode=memory")) return null;
-	return path;
+	return sqlitePath(connection);
 }
 
 export async function applyPragmas() {

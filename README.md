@@ -147,6 +147,9 @@ RABBITPAY_DB="postgres://user:pass@localhost/rabbitpay"
 RABBITPAY_DB="mysql://user:pass@localhost/rabbitpay"
 ```
 
+To switch engines later, `bun run db:copy <from> <to>` copies the whole
+database into an empty one of any supported engine.
+
 Everything else, from email and payment methods to caches and metrics, is set
 under Admin, Settings in the web interface and stored in the database.
 [`.env.example`](.env.example) lists every environment variable and

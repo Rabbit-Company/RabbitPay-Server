@@ -11,6 +11,17 @@ export function databaseDialect(url: string, engine?: string): Dialect {
 	throw new Error("RABBITPAY_DB_ENGINE does not match the database connection string");
 }
 
+/** The file of a SQLite connection string, or null for another engine or an in-memory database. */
+export function sqlitePath(connection: string): string | null {
+	if (databaseDialect(connection) !== "sqlite") return null;
+	const path = connection
+		.replace(/^sqlite:(\/\/)?/, "")
+		.replace(/^file:\/\//, "")
+		.split("?")[0];
+	if (path === "" || path === ":memory:" || path.includes("mode=memory")) return null;
+	return path;
+}
+
 export function identifier(name: string, dialect: Dialect): string {
 	if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error("Invalid database identifier");
 	return dialect === "mysql" ? `\`${name}\`` : `"${name}"`;

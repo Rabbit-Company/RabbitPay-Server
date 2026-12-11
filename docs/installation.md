@@ -187,6 +187,36 @@ units. Flags remain numeric 0/1 values enforced by database constraints. Rates
 and quantities use 64 bit floating point types. Database integers outside
 JavaScript's safe integer range are rejected, including integer report totals.
 
+#### Moving to another database
+
+`bun run db:copy` copies a RabbitPay database into an empty database, also to
+another engine, for example from PostgreSQL to SQLite:
+
+```bash
+bun run db:copy postgres://rabbitpay:secret@localhost/rabbitpay sqlite://./data/rabbitpay.sqlite
+```
+
+Stop RabbitPay first, so nothing changes during the copy. The source is only
+read. The target gets the schema from the migrations, then every row in one
+transaction, so a failed copy leaves no rows behind and can simply be run
+again. Its foreign keys check every row as it is written. The source must be at
+the schema version of the RabbitPay that runs the copy: start that version
+against it once if it is older. A target that already holds data is refused.
+Add `--from-engine=yugabyte` or `--to-engine=yugabyte` for YugabyteDB.
+
+With Docker, run it in a one-off container of the same image while RabbitPay is
+stopped, then change `RABBITPAY_DB` and start it again:
+
+```bash
+docker compose stop rabbitpay
+docker compose run --rm --no-deps rabbitpay bun run db:copy "postgres://..." sqlite://./data/rabbitpay.sqlite
+```
+
+It needs the source code and Bun, so it runs from a clone or in the Docker image,
+not with the single-file executable. Database backups made by the old engine's
+tools, such as `pg_dump` or the automatic SQLite backups, still restore only into
+that engine.
+
 ### Invoice document storage
 
 Draft PDFs are rendered on demand and are not stored. When an invoice is issued, RabbitPay saves a small versioned snapshot of its seller, tax, language, bank, branding, and issuer settings in the database. It renders one canonical PDF and writes it to the configured document storage backend. The database stores only the object key, size, SHA-256 hash, status, and retry information.
