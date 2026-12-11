@@ -1,7 +1,7 @@
 import type { SQL } from "bun";
 import type { FiscalPremiseRow, FiscalSettingsRow, ProjectRow } from "../database/models";
 
-export const FISCAL_PROCESSORS = new Set(["cash", "stripe", "bitcoin", "ethereum", "monero"]);
+export const FISCAL_PROCESSORS = new Set(["cash", "stripe", "bitcoin", "litecoin", "ethereum", "monero"]);
 
 export const MARK_PATTERN = /^[0-9a-zA-Z]{1,20}$/;
 

@@ -3,28 +3,13 @@ import BIP32Factory, { type BIP32Interface } from "bip32";
 import bs58check from "bs58check";
 import * as bitcoin from "bitcoinjs-lib";
 import { hdkey } from "ethereumjs-wallet";
+import { BITCOIN, type UtxoCoin, type UtxoScript } from "./coins";
 
-export type BitcoinScript = "p2wpkh" | "p2sh-p2wpkh" | "p2pkh";
+export type BitcoinScript = UtxoScript;
 export type BitcoinAddressType = BitcoinScript | "auto";
-
-interface KeyVersion {
-	network: bitcoin.Network;
-	script: BitcoinScript;
-}
 
 const XPUB = 0x0488b21e;
 const TPUB = 0x043587cf;
-
-const PUBLIC_VERSIONS: Record<number, KeyVersion> = {
-	[XPUB]: { network: bitcoin.networks.bitcoin, script: "p2pkh" },
-	0x049d7cb2: { network: bitcoin.networks.bitcoin, script: "p2sh-p2wpkh" },
-	0x04b24746: { network: bitcoin.networks.bitcoin, script: "p2wpkh" },
-	[TPUB]: { network: bitcoin.networks.testnet, script: "p2pkh" },
-	0x044a5262: { network: bitcoin.networks.testnet, script: "p2sh-p2wpkh" },
-	0x045f1cf6: { network: bitcoin.networks.testnet, script: "p2wpkh" },
-};
-
-const PRIVATE_VERSIONS = new Set([0x0488ade4, 0x049d7878, 0x04b2430c, 0x04358394, 0x044a4e28, 0x045f18bc]);
 
 export const BITCOIN_ADDRESS_TYPES: BitcoinAddressType[] = ["auto", "p2wpkh", "p2sh-p2wpkh", "p2pkh"];
 
@@ -50,28 +35,31 @@ export function isBitcoinAddressType(value: unknown): value is BitcoinAddressTyp
 	return typeof value === "string" && (BITCOIN_ADDRESS_TYPES as string[]).includes(value);
 }
 
-export function parseBitcoinKey(key: string, addressType: string | undefined = "auto"): BitcoinWatchKey {
+/** Reads a watch-only account key of a Bitcoin-like coin. Only public keys are accepted, and the address type, when set, overrides what the key's prefix implies. */
+export function parseBitcoinKey(key: string, addressType: string | undefined = "auto", coin: UtxoCoin = BITCOIN): BitcoinWatchKey {
 	const bytes = decode(key);
 	if (bytes.length !== 78) throw new WatchOnlyKeyError("This is not an extended public key. Check that it was copied in full.");
 
 	const version = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0);
-	if (PRIVATE_VERSIONS.has(version)) throw new WatchOnlyKeyError("This is a private key. Paste the public key instead, it starts with xpub, ypub or zpub.");
+	if (coin.privateVersions.has(version))
+		throw new WatchOnlyKeyError(`This is a private key. Paste the public key instead, it starts with ${coin.keyPrefixes}.`);
 
-	const known = PUBLIC_VERSIONS[version];
-	if (!known) throw new WatchOnlyKeyError("This key is not a Bitcoin extended public key. It should start with xpub, ypub or zpub.");
+	const known = coin.publicVersions[version];
+	if (!known) throw new WatchOnlyKeyError(`This key is not a ${coin.name} extended public key. It should start with ${coin.keyPrefixes}.`);
 
+	// The version bytes only say which coin and script a key is for. Derivation is the same, so read every key as a plain xpub or tpub.
 	const normalized = new Uint8Array(bytes);
-	new DataView(normalized.buffer).setUint32(0, known.network === bitcoin.networks.bitcoin ? XPUB : TPUB);
+	new DataView(normalized.buffer).setUint32(0, known.network === "main" ? XPUB : TPUB);
 
 	let node: BIP32Interface;
 	try {
-		node = bip32.fromBase58(bs58check.encode(normalized), known.network);
+		node = bip32.fromBase58(bs58check.encode(normalized), known.network === "main" ? bitcoin.networks.bitcoin : bitcoin.networks.testnet);
 	} catch {
 		throw new WatchOnlyKeyError("This extended public key could not be read.");
 	}
 
 	const script = isBitcoinAddressType(addressType) && addressType !== "auto" ? addressType : known.script;
-	return { node, network: known.network, script };
+	return { node, network: known.network === "main" ? coin.main : coin.test, script };
 }
 
 export function bitcoinAddressAt(key: BitcoinWatchKey, index: number): string {
@@ -84,7 +72,7 @@ export function bitcoinAddressAt(key: BitcoinWatchKey, index: number): string {
 				? bitcoin.payments.p2sh({ redeem: bitcoin.payments.p2wpkh({ pubkey, network: key.network }), network: key.network })
 				: bitcoin.payments.p2pkh({ pubkey, network: key.network });
 
-	if (!payment.address) throw new WatchOnlyKeyError("Could not derive a Bitcoin address from this key.");
+	if (!payment.address) throw new WatchOnlyKeyError("Could not derive an address from this key.");
 	return payment.address;
 }
 
@@ -93,7 +81,7 @@ export function parseEthereumKey(key: string): ReturnType<typeof hdkey.fromExten
 	if (bytes.length !== 78) throw new WatchOnlyKeyError("This is not an extended public key. Check that it was copied in full.");
 
 	const version = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0);
-	if (PRIVATE_VERSIONS.has(version)) throw new WatchOnlyKeyError("This is a private key. Paste the public key instead, it starts with xpub.");
+	if (BITCOIN.privateVersions.has(version)) throw new WatchOnlyKeyError("This is a private key. Paste the public key instead, it starts with xpub.");
 	if (version !== XPUB) throw new WatchOnlyKeyError("An Ethereum account key starts with xpub.");
 
 	try {

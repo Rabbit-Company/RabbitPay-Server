@@ -249,34 +249,34 @@ accounts accepted each version.
 
 All of these need an administrator session.
 
-| Method   | Path                                               | Purpose                                      |
-| -------- | -------------------------------------------------- | -------------------------------------------- |
-| `GET`    | `/api/v1/admin/overview`                           | Totals, Server ID and issuer status.         |
-| `GET`    | `/api/v1/admin/settings`                           | Every setting. Secrets only say whether set. |
-| `PATCH`  | `/api/v1/admin/settings`                           | Change settings.                             |
-| `POST`   | `/api/v1/admin/settings/:group/test`               | Test the connection for `btc` or `eth`.      |
-| `GET`    | `/api/v1/admin/backups`                            | Backup destinations and the newest backups.  |
-| `POST`   | `/api/v1/admin/backups`                            | Run a backup now.                            |
-| `GET`    | `/api/v1/admin/licenses`                           | List license keys.                           |
-| `POST`   | `/api/v1/admin/licenses`                           | Create keys (issuer only).                   |
-| `PATCH`  | `/api/v1/admin/licenses/:license`                  | Change purchase details.                     |
-| `POST`   | `/api/v1/admin/licenses/:license/revoke`           | Revoke an unused key.                        |
-| `GET`    | `/api/v1/admin/projects`                           | Projects with their usage.                   |
-| `PATCH`  | `/api/v1/admin/projects/:project`                  | Set a project's free limit (issuer only).    |
-| `POST`   | `/api/v1/admin/projects/:project/licenses/preview` | Check a key before applying it.              |
-| `POST`   | `/api/v1/admin/projects/:project/licenses`         | Apply a key to a project.                    |
-| `GET`    | `/api/v1/admin/accounts`                           | List accounts.                               |
-| `PATCH`  | `/api/v1/admin/accounts/:username`                 | Change administrator status or suspension.   |
-| `DELETE` | `/api/v1/admin/accounts/:username/two-factor`      | Reset two-factor authentication.             |
-| `GET`    | `/api/v1/admin/accounts/:username/export`          | Download the account's personal data.        |
-| `GET`    | `/api/v1/admin/accounts/:username/deletion`        | What deleting the account would do.          |
-| `DELETE` | `/api/v1/admin/accounts/:username`                 | Delete the account (`confirm` = its email).  |
-| `GET`    | `/api/v1/admin/invites`                            | List invite codes.                           |
-| `POST`   | `/api/v1/admin/invites`                            | Create an invite code.                       |
-| `POST`   | `/api/v1/admin/invites/:invite/revoke`             | Revoke an invite code.                       |
-| `GET`    | `/api/v1/admin/legal`                              | Legal documents with their history.          |
-| `GET`    | `/api/v1/admin/legal/:kind/template`               | A filled template (`?language=en` or `sl`).  |
-| `POST`   | `/api/v1/admin/legal/:kind`                        | Publish a new version.                       |
+| Method   | Path                                               | Purpose                                        |
+| -------- | -------------------------------------------------- | ---------------------------------------------- |
+| `GET`    | `/api/v1/admin/overview`                           | Totals, Server ID and issuer status.           |
+| `GET`    | `/api/v1/admin/settings`                           | Every setting. Secrets only say whether set.   |
+| `PATCH`  | `/api/v1/admin/settings`                           | Change settings.                               |
+| `POST`   | `/api/v1/admin/settings/:group/test`               | Test the connection for `btc`, `ltc` or `eth`. |
+| `GET`    | `/api/v1/admin/backups`                            | Backup destinations and the newest backups.    |
+| `POST`   | `/api/v1/admin/backups`                            | Run a backup now.                              |
+| `GET`    | `/api/v1/admin/licenses`                           | List license keys.                             |
+| `POST`   | `/api/v1/admin/licenses`                           | Create keys (issuer only).                     |
+| `PATCH`  | `/api/v1/admin/licenses/:license`                  | Change purchase details.                       |
+| `POST`   | `/api/v1/admin/licenses/:license/revoke`           | Revoke an unused key.                          |
+| `GET`    | `/api/v1/admin/projects`                           | Projects with their usage.                     |
+| `PATCH`  | `/api/v1/admin/projects/:project`                  | Set a project's free limit (issuer only).      |
+| `POST`   | `/api/v1/admin/projects/:project/licenses/preview` | Check a key before applying it.                |
+| `POST`   | `/api/v1/admin/projects/:project/licenses`         | Apply a key to a project.                      |
+| `GET`    | `/api/v1/admin/accounts`                           | List accounts.                                 |
+| `PATCH`  | `/api/v1/admin/accounts/:username`                 | Change administrator status or suspension.     |
+| `DELETE` | `/api/v1/admin/accounts/:username/two-factor`      | Reset two-factor authentication.               |
+| `GET`    | `/api/v1/admin/accounts/:username/export`          | Download the account's personal data.          |
+| `GET`    | `/api/v1/admin/accounts/:username/deletion`        | What deleting the account would do.            |
+| `DELETE` | `/api/v1/admin/accounts/:username`                 | Delete the account (`confirm` = its email).    |
+| `GET`    | `/api/v1/admin/invites`                            | List invite codes.                             |
+| `POST`   | `/api/v1/admin/invites`                            | Create an invite code.                         |
+| `POST`   | `/api/v1/admin/invites/:invite/revoke`             | Revoke an invite code.                         |
+| `GET`    | `/api/v1/admin/legal`                              | Legal documents with their history.            |
+| `GET`    | `/api/v1/admin/legal/:kind/template`               | A filled template (`?language=en` or `sl`).    |
+| `POST`   | `/api/v1/admin/legal/:kind`                        | Publish a new version.                         |
 
 ```bash
 curl -X POST http://localhost:8085/api/v1/admin/licenses \

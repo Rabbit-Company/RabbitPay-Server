@@ -1,6 +1,6 @@
 # Kriptovalute
 
-Sprejemajte Bitcoin, Ethereum in Monero naravnost v svojo denarnico. RabbitPay vsakemu računu dodeli svoj naslov, ga spremlja in račun označi kot plačan, ko je plačilo potrjeno.
+Sprejemajte Bitcoin, Litecoin, Ethereum in Monero naravnost v svojo denarnico. RabbitPay vsakemu računu dodeli svoj naslov, ga spremlja in račun označi kot plačan, ko je plačilo potrjeno.
 
 RabbitPay dohodna plačila vidi, nikoli pa jih ne more porabiti.
 
@@ -31,6 +31,17 @@ RabbitPay dohodna plačila vidi, nikoli pa jih ne more porabiti.
 > **Pomembno:** Če prvi naslov ni tak, kot ga kaže vaša denarnica, Bitcoina ne vklopite. Plačila bi šla na naslove, ki jih vaša denarnica ne spremlja. Preverite vrsto naslova.
 
 Neplačani računi pustijo neuporabljene naslove. Če vaša denarnica zgreši plačilo, ji povečajte omejitev vrzeli (gap limit).
+
+## Sprejemajte Litecoin
+
+Litecoin nastavite enako kot Bitcoin, pod **Litecoin** v kartici **Načini plačila**.
+
+1. V denarnici poiščite **razširjeni javni ključ** računa Litecoin. Začne se z `Ltub`, `Mtub` ali `zpub`. V Ledger Live je pri računu pod **Edit account** > **Advanced**, v Electrum-LTC pod **Wallet** > **Information**.
+2. Prilepite ga pod **Razširjeni javni ključ**.
+3. Izberite **Vrsto naslova**, ki jo uporablja vaš račun. Ledger in Trezor pri vsakem računu prikažeta `Ltub`, zato za račun Native SegWit izberite **Native SegWit, ltc1**.
+4. Pritisnite **Shrani** in primerjajte **Prvi prejemni naslov** s svojo denarnico, nato pritisnite stikalo.
+
+> **Pomembno:** Tako kot pri Bitcoinu Litecoin vklopite šele, ko se prvi naslov ujema z vašo denarnico.
 
 ## Sprejemajte Ethereum
 

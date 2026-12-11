@@ -10,6 +10,7 @@ and sets the endpoints it talks to.
 | Method        | What a project enters                                  |
 | ------------- | ------------------------------------------------------ |
 | Bitcoin       | Extended public key (zpub, ypub or xpub), address type |
+| Litecoin      | Extended public key (Ltub, Mtub or zpub), address type |
 | Ethereum      | Account extended public key (xpub of `m/44'/60'/0'`)   |
 | Monero        | View-only wallet RPC URL, login and account            |
 | Bank transfer | IBAN and account details                               |
@@ -149,6 +150,44 @@ watching, so run your own instance if that matters to you.
 > single payment, so this only matters if you reuse an address far beyond its
 > intended life.
 
+## Litecoin
+
+Works exactly like Bitcoin, with its own settings under Admin, Settings, Litecoin
+and its own key per project:
+
+```bash
+curl -X POST localhost:8085/api/v1/pay/invoices/$INVOICE/litecoin \
+  -H "Authorization: Bearer $APIKEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"exchange_rate":80}'
+```
+
+The response carries the address, the expected amount in litoshis
+(`amount_litoshis`, 10^8 per litecoin), a `litecoin:` URI and the confirmations
+the server waits for. Webhooks and payment details carry `litoshis` where
+Bitcoin's carry `satoshis`.
+
+The key can be an Ltub, Mtub or zpub. Ledger and Trezor show an Ltub for every
+Litecoin account whatever its address type, so pick the address type the account
+uses, Native SegWit (`ltc1`) for a current Ledger account, and compare the first
+address shown with the wallet. Nested SegWit addresses start with `M` and legacy
+ones with `L`.
+
+Blocks come every 2.5 minutes, so the default of 6 confirmations takes about as
+long as Bitcoin's 2. The default chain API is litecoinspace.org, an Esplora
+compatible explorer. Litecoin Core works as the `rpc` backend the same way
+Bitcoin Core does, with a watch only wallet:
+
+```bash
+litecoin-cli createwallet rabbitpay true true "" false true true
+```
+
+Bitcoin and Litecoin keep separate derivation indexes, so one key used for both
+never hands out the same index twice in either coin.
+
+> MWEB payments are not detected. Litecoin's private extension blocks are opt in
+> for the payer and most wallets send ordinary transactions to an `ltc1` address.
+
 ## Ethereum
 
 Works the same way as Bitcoin. Turn it on under Admin, Settings, Ethereum and ask for an address:
@@ -191,7 +230,7 @@ cent.
 
 ## Choosing a chain backend
 
-Bitcoin and Ethereum can each read the chain from a public HTTP API or from your
+Bitcoin, Litecoin and Ethereum can each read the chain from a public HTTP API or from your
 own node, set by `backend` in their config section. Monero only works against
 your own wallet.
 
@@ -199,14 +238,16 @@ your own wallet.
 | -------- | ----------------- | -------------------------------------------- |
 | Bitcoin  | `esplora`         | mempool.space, blockstream.info, or your own |
 | Bitcoin  | `rpc`             | Bitcoin Core over JSON-RPC                   |
+| Litecoin | `esplora`         | litecoinspace.org, or your own               |
+| Litecoin | `rpc`             | Litecoin Core over JSON-RPC                  |
 | Ethereum | `etherscan`       | Etherscan, or Blockscout which needs no key  |
 | Ethereum | `rpc`             | geth, erigon, reth or similar over JSON-RPC  |
 | Monero   | always RPC        | monero-wallet-rpc                            |
 
-Test connection under Admin, Settings, Bitcoin or Ethereum checks the chosen
+Test connection under Admin, Settings, Bitcoin, Litecoin or Ethereum checks the chosen
 backend with the values in the form, saved or not, so you can try a
 configuration before turning the method on. It reports the network and the
-current block. For Bitcoin Core it also checks that the wallet is loaded and can
+current block. For Bitcoin Core and Litecoin Core it also checks that the wallet is loaded and can
 take watch only addresses, and for an Ethereum node that it is on the configured
 chain id. An Etherscan compatible API is only asked for the transactions of an
 unused address, which is the lookup the server relies on. Nothing is saved and
@@ -216,7 +257,7 @@ A public API sees every address you ask about, so it learns which addresses are
 yours even though it never holds your keys. Your own node avoids that. The
 tradeoff is running one.
 
-Bitcoin over RPC imports each assigned address into a watch only wallet, so
+Bitcoin and Litecoin over RPC import each assigned address into a watch only wallet, so
 the node needs a loaded wallet named by `rpc_wallet` and an RPC user allowed to
 import. Descriptor wallets are used where available, with a fallback to
 `importaddress` for legacy ones. Payments are then read per transaction, the same
@@ -256,6 +297,9 @@ unless the project picks another, so payments stay attributable per invoice. A
 wallet URL on a private or loopback address is refused unless the server sets
 Admin, Settings, Payments, Allow private wallet addresses, since otherwise any project could make
 this server call things only it can reach.
+
+The login is sent the way monero-wallet-rpc asks for it, HTTP Digest, so
+`--rpc-login` works as is. Nodes and proxies that take HTTP Basic get Basic.
 
 The response carries the subaddress, the amount in piconero, and a `monero:` URI.
 Transfers are matched back to an invoice by subaddress index, and the wallet's

@@ -703,6 +703,7 @@ export const en = {
 	"processor.bank_transfer": "Bank transfer",
 	"processor.cash": "Cash",
 	"processor.bitcoin": "Bitcoin",
+	"processor.litecoin": "Litecoin",
 	"processor.ethereum": "Ethereum",
 	"processor.monero": "Monero",
 	"processor.stripe": "Stripe",
@@ -1057,6 +1058,8 @@ export const en = {
 	"processors.first_address_hint": ". Check that your wallet shows the same one before you accept payments.",
 	"processors.help_bitcoin":
 		"Copy the account's extended public key from your wallet, for example in Sparrow under Settings, Keystore, or in Electrum under Wallet, Information.",
+	"processors.help_litecoin":
+		"Copy the account's extended public key from your wallet, for example in Ledger Live under the account's Edit account, Advanced, or in Electrum-LTC under Wallet, Information.",
 	"processors.help_ethereum":
 		"Export the account extended public key with a hardware wallet tool or from your seed on an offline machine. MetaMask does not show it.",
 	"processors.help_monero":
@@ -1109,6 +1112,15 @@ export const en = {
 	"field.bitcoin.address_type.p2wpkh": "Native SegWit, bc1q",
 	"field.bitcoin.address_type.p2sh-p2wpkh": "Nested SegWit, 3",
 	"field.bitcoin.address_type.p2pkh": "Legacy, 1",
+	"field.litecoin.xpub": "Extended public key",
+	"field.litecoin.xpub.hint":
+		"The Ltub, Mtub or zpub of the wallet account that receives payments. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
+	"field.litecoin.address_type": "Address type",
+	"field.litecoin.address_type.hint": "Ledger and Trezor show an Ltub for every account type, so choose the one your account uses",
+	"field.litecoin.address_type.auto": "From the key (zpub native, Mtub nested, Ltub legacy)",
+	"field.litecoin.address_type.p2wpkh": "Native SegWit, ltc1",
+	"field.litecoin.address_type.p2sh-p2wpkh": "Nested SegWit, M",
+	"field.litecoin.address_type.p2pkh": "Legacy, L",
 	"field.ethereum.xpub": "Account extended public key",
 	"field.ethereum.xpub.hint": "The xpub of m/44'/60'/0', the path MetaMask, Ledger and Trezor use. Each invoice gets the next address under it.",
 	"field.monero.wallet_rpc_url": "Wallet RPC URL",

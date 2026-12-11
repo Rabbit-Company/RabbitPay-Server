@@ -19,7 +19,7 @@ import { Logger } from "../../logger";
 import { presentSettings, settingsWith, updateSettings, type ServerSettings } from "../../settings";
 import { settingField } from "../../settings-schema";
 import { refreshClients } from "../../settings-clients";
-import { bitcoinClientFor, ethereumClientFor } from "../../crypto/chains";
+import { bitcoinClientFor, ethereumClientFor, litecoinClientFor } from "../../crypto/chains";
 import { failureReason, type ChainProbe, type ChainStatus } from "../../crypto/chain-status";
 import { Settings } from "../../settings";
 import { BackupInProgress, backupNow, backupRunning, backupsSupported, latestBackups, type BackupResult } from "../../backups";
@@ -62,6 +62,7 @@ const guard = [Auth.required(), Admin.required()] as const;
 
 const CONNECTION_PROBES = new Map<string, (settings: ServerSettings) => ChainProbe>([
 	["btc", (settings) => bitcoinClientFor(settings.btc)],
+	["ltc", (settings) => litecoinClientFor(settings.ltc)],
 	["eth", (settings) => ethereumClientFor(settings.eth)],
 ]);
 

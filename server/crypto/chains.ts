@@ -1,6 +1,7 @@
 import { Settings, type ServerSettings } from "../settings";
 import { EsploraClient, type ChainClient } from "./esplora";
 import { BitcoinRpcClient } from "./bitcoin-rpc";
+import { BITCOIN, LITECOIN, type UtxoCoin, type UtxoProcessor } from "./coins";
 import { EtherscanClient, type EthereumChainClient } from "./etherscan";
 import { EthereumRpcClient } from "./ethereum-rpc";
 import { MoneroWalletRpc, type MoneroWallet } from "./monero-rpc";
@@ -8,26 +9,39 @@ import type { ChainProbe } from "./chain-status";
 import { StripeApiClient, type StripeClient } from "../processors/stripe";
 import { PaypalApiClient, type PaypalClient } from "../processors/paypal";
 
-let bitcoin: ChainClient | null = null;
+const utxoChains = new Map<UtxoProcessor, ChainClient>();
 let ethereum: EthereumChainClient | null = null;
 
+export function utxoBackend(coin: UtxoCoin): "rpc" | "esplora" {
+	return Settings[coin.settings]?.backend === "rpc" ? "rpc" : "esplora";
+}
+
 export function bitcoinBackend(): "rpc" | "esplora" {
-	return Settings.btc?.backend === "rpc" ? "rpc" : "esplora";
+	return utxoBackend(BITCOIN);
 }
 
 export function ethereumBackend(): "rpc" | "etherscan" {
 	return Settings.eth?.backend === "rpc" ? "rpc" : "etherscan";
 }
 
-export function bitcoinClientFor(config: ServerSettings["btc"]): ChainClient & ChainProbe {
+export function utxoClientFor(coin: UtxoCoin, config: ServerSettings["btc"]): ChainClient & ChainProbe {
 	return config.backend === "rpc"
 		? new BitcoinRpcClient({
-				url: config.rpc_url || "http://127.0.0.1:8332",
+				url: config.rpc_url || coin.defaultRpcUrl,
 				username: config.rpc_username,
 				password: config.rpc_password,
 				wallet: config.rpc_wallet,
+				node: coin.node,
 			})
-		: new EsploraClient(config.api_url || "https://mempool.space/api");
+		: new EsploraClient(config.api_url || coin.defaultApiUrl, undefined, coin);
+}
+
+export function bitcoinClientFor(config: ServerSettings["btc"]): ChainClient & ChainProbe {
+	return utxoClientFor(BITCOIN, config);
+}
+
+export function litecoinClientFor(config: ServerSettings["ltc"]): ChainClient & ChainProbe {
+	return utxoClientFor(LITECOIN, config);
 }
 
 export function ethereumClientFor(config: ServerSettings["eth"]): EthereumChainClient & ChainProbe {
@@ -42,9 +56,21 @@ export function ethereumClientFor(config: ServerSettings["eth"]): EthereumChainC
 		: new EtherscanClient(config.api_url || "https://api.etherscan.io/v2/api", config.api_key || "", config.chain_id || 1);
 }
 
+export function utxoChain(coin: UtxoCoin): ChainClient {
+	let chain = utxoChains.get(coin.processor);
+	if (!chain) {
+		chain = utxoClientFor(coin, Settings[coin.settings]);
+		utxoChains.set(coin.processor, chain);
+	}
+	return chain;
+}
+
 export function bitcoinChain(): ChainClient {
-	if (!bitcoin) bitcoin = bitcoinClientFor(Settings.btc);
-	return bitcoin;
+	return utxoChain(BITCOIN);
+}
+
+export function litecoinChain(): ChainClient {
+	return utxoChain(LITECOIN);
 }
 
 export function ethereumChain(): EthereumChainClient {
@@ -95,7 +121,7 @@ export function paypalClient(config: Record<string, string>): PaypalClient {
 }
 
 export function resetChains() {
-	bitcoin = null;
+	utxoChains.clear();
 	ethereum = null;
 	moneroWallets.clear();
 }

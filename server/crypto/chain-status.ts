@@ -1,5 +1,6 @@
 import * as bitcoin from "bitcoinjs-lib";
 import { RpcError } from "./rpc";
+import { BITCOIN, type UtxoCoin, type UtxoNetwork } from "./coins";
 
 export interface ChainStatus {
 	network: string | null;
@@ -13,25 +14,14 @@ export interface ChainProbe {
 
 export class ChainStatusError extends Error {}
 
-export interface BitcoinNetwork {
-	name: string;
-	params: bitcoin.Network;
-}
-
-const BITCOIN_NETWORK_BY_GENESIS: Record<string, BitcoinNetwork> = {
-	"000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f": { name: "mainnet", params: bitcoin.networks.bitcoin },
-	"000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943": { name: "testnet", params: bitcoin.networks.testnet },
-	"00000000da84f2bafbbc53dee25a72ae507ff4914b867c565be350b0da8bf043": { name: "testnet4", params: bitcoin.networks.testnet },
-	"00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6": { name: "signet", params: bitcoin.networks.testnet },
-	"0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206": { name: "regtest", params: bitcoin.networks.regtest },
-};
+export type BitcoinNetwork = UtxoNetwork;
 
 const BITCOIN_CORE_CHAINS: Record<string, string> = { main: "mainnet", test: "testnet" };
 
 const ETHEREUM_NETWORKS: Record<number, string> = { 1: "mainnet", 17000: "Holesky", 560048: "Hoodi", 11155111: "Sepolia" };
 
-export function bitcoinNetworkOf(genesisHash: string): BitcoinNetwork | undefined {
-	return BITCOIN_NETWORK_BY_GENESIS[genesisHash.trim().toLowerCase()];
+export function bitcoinNetworkOf(genesisHash: string, coin: UtxoCoin = BITCOIN): BitcoinNetwork | undefined {
+	return coin.genesis[genesisHash.trim().toLowerCase()];
 }
 
 export function bitcoinCoreNetworkName(chain: string): string {

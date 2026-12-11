@@ -4,6 +4,7 @@ import { Settings } from "../settings";
 
 export const ASSET_SYMBOLS: Record<string, string> = {
 	bitcoin: "BTC",
+	litecoin: "LTC",
 	ethereum: "ETH",
 	monero: "XMR",
 };

@@ -235,7 +235,7 @@ function credentialForm(uuid: string, state: ProcessorState, onSaved: () => void
 	);
 }
 
-const SETUP_HELP = new Set(["bitcoin", "ethereum", "monero", "stripe", "paypal"]);
+const SETUP_HELP = new Set(["bitcoin", "litecoin", "ethereum", "monero", "stripe", "paypal"]);
 
 function setupHelp(processor: string): string | null {
 	if (!SETUP_HELP.has(processor)) return null;

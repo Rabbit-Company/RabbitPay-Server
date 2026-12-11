@@ -206,18 +206,21 @@ export interface ServerSettings {
 		poll_interval: number;
 		address_expiry: number;
 	};
-	btc: {
-		enabled: boolean;
-		backend: "esplora" | "rpc";
-		rpc_url: string;
-		rpc_username: string;
-		rpc_password: string;
-		rpc_wallet: string;
-		api_url: string;
-		confirmations: number;
-		poll_interval: number;
-		address_expiry: number;
-	};
+	btc: UtxoChainSettings;
+	ltc: UtxoChainSettings;
+}
+
+export interface UtxoChainSettings {
+	enabled: boolean;
+	backend: "esplora" | "rpc";
+	rpc_url: string;
+	rpc_username: string;
+	rpc_password: string;
+	rpc_wallet: string;
+	api_url: string;
+	confirmations: number;
+	poll_interval: number;
+	address_expiry: number;
 }
 
 export const DEFAULT_SETTINGS: ServerSettings = {
@@ -336,6 +339,18 @@ export const DEFAULT_SETTINGS: ServerSettings = {
 		rpc_wallet: "rabbitpay",
 		api_url: "https://mempool.space/api",
 		confirmations: 2,
+		poll_interval: 60,
+		address_expiry: 3600,
+	},
+	ltc: {
+		enabled: false,
+		backend: "esplora",
+		rpc_url: "http://127.0.0.1:9332",
+		rpc_username: "",
+		rpc_password: "",
+		rpc_wallet: "rabbitpay",
+		api_url: "https://litecoinspace.org/api",
+		confirmations: 6,
 		poll_interval: 60,
 		address_expiry: 3600,
 	},
@@ -893,6 +908,32 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{ key: "btc.confirmations", label: "Confirmations", kind: "number", min: 0 },
 			pollField("btc.poll_interval", 10, "How often the chain is checked."),
 			{ key: "btc.address_expiry", label: "Address lifetime", hint: "Seconds", kind: "number", min: 60 },
+		],
+	},
+	{
+		id: "ltc",
+		label: "Litecoin",
+		description: "A payment address per invoice, watched on chain. Blocks come every 2.5 minutes, so 6 confirmations take about 15 minutes.",
+		testable: true,
+		fields: [
+			{ key: "ltc.enabled", label: "Enable Litecoin", kind: "boolean" },
+			{
+				key: "ltc.backend",
+				label: "Chain source",
+				kind: "choice",
+				choices: [
+					{ value: "esplora", label: "Esplora API" },
+					{ value: "rpc", label: "Litecoin Core RPC" },
+				],
+			},
+			{ key: "ltc.api_url", label: "Esplora API", kind: "text" },
+			{ key: "ltc.rpc_url", label: "RPC URL", kind: "text" },
+			{ key: "ltc.rpc_username", label: "RPC username", kind: "text" },
+			{ key: "ltc.rpc_password", label: "RPC password", kind: "secret" },
+			{ key: "ltc.rpc_wallet", label: "RPC wallet", kind: "text" },
+			{ key: "ltc.confirmations", label: "Confirmations", kind: "number", min: 0 },
+			pollField("ltc.poll_interval", 10, "How often the chain is checked."),
+			{ key: "ltc.address_expiry", label: "Address lifetime", hint: "Seconds", kind: "number", min: 60 },
 		],
 	},
 	{

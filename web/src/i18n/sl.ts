@@ -706,6 +706,7 @@ export const sl: UiDictionary = {
 	"processor.bank_transfer": "Bančno nakazilo",
 	"processor.cash": "Gotovina",
 	"processor.bitcoin": "Bitcoin",
+	"processor.litecoin": "Litecoin",
 	"processor.ethereum": "Ethereum",
 	"processor.monero": "Monero",
 	"processor.stripe": "Stripe",
@@ -1060,6 +1061,8 @@ export const sl: UiDictionary = {
 	"processors.first_address_hint": ". Preden začnete sprejemati plačila, preverite, da vaša denarnica prikazuje enak naslov.",
 	"processors.help_bitcoin":
 		"Razširjeni javni ključ računa kopirajte iz svoje denarnice, na primer v Sparrow pod Settings, Keystore, ali v Electrum pod Wallet, Information.",
+	"processors.help_litecoin":
+		"Razširjeni javni ključ računa kopirajte iz svoje denarnice, na primer v Ledger Live pod Edit account, Advanced pri računu, ali v Electrum-LTC pod Wallet, Information.",
 	"processors.help_ethereum":
 		"Razširjeni javni ključ računa izvozite z orodjem za strojno denarnico ali iz svojega semena na napravi brez povezave. MetaMask ga ne prikaže.",
 	"processors.help_monero":
@@ -1112,6 +1115,15 @@ export const sl: UiDictionary = {
 	"field.bitcoin.address_type.p2wpkh": "Native SegWit, bc1q",
 	"field.bitcoin.address_type.p2sh-p2wpkh": "Nested SegWit, 3",
 	"field.bitcoin.address_type.p2pkh": "Legacy, 1",
+	"field.litecoin.xpub": "Razširjeni javni ključ",
+	"field.litecoin.xpub.hint":
+		"Ltub, Mtub ali zpub računa denarnice, ki prejema plačila. Omogoča samo vpogled, nikoli porabe. Povečajte gap limit svoje denarnice, saj neplačani računi puščajo vrzeli.",
+	"field.litecoin.address_type": "Vrsta naslova",
+	"field.litecoin.address_type.hint": "Ledger in Trezor pri vsaki vrsti računa prikažeta Ltub, zato izberite tisto, ki jo uporablja vaš račun",
+	"field.litecoin.address_type.auto": "Iz ključa (zpub native, Mtub nested, Ltub legacy)",
+	"field.litecoin.address_type.p2wpkh": "Native SegWit, ltc1",
+	"field.litecoin.address_type.p2sh-p2wpkh": "Nested SegWit, M",
+	"field.litecoin.address_type.p2pkh": "Legacy, L",
 	"field.ethereum.xpub": "Razširjeni javni ključ računa",
 	"field.ethereum.xpub.hint": "Xpub poti m/44'/60'/0', ki jo uporabljajo MetaMask, Ledger in Trezor. Vsak račun dobi naslednji naslov pod njo.",
 	"field.monero.wallet_rpc_url": "URL denarnice RPC",

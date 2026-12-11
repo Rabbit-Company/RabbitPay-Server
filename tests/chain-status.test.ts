@@ -319,6 +319,19 @@ describe("testing settings as an administrator", () => {
 		expect(Settings.btc.rpc_password).toBe("");
 	});
 
+	test("tests a Litecoin Core node with unsaved values", async () => {
+		reset();
+		rpc = bitcoinCore();
+		rpcPassword = "hunter2";
+		const values = { "ltc.backend": "rpc", "ltc.rpc_url": base, "ltc.rpc_username": "rabbit", "ltc.rpc_password": "hunter2", "ltc.rpc_wallet": "rabbitpay" };
+
+		const res = await testSettings("ltc", values);
+		expect(res.error).toBe(0);
+		expect(res.data).toEqual({ network: "mainnet", height: 870123, warnings: [] });
+		expect(requests.at(-1)?.path).toBe("/wallet/rabbitpay");
+		expect(Settings.ltc.backend).toBe("esplora");
+	});
+
 	test("keeps the stored password when the field is left blank", async () => {
 		reset();
 		rpc = bitcoinCore();

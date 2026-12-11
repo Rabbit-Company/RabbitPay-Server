@@ -1,9 +1,11 @@
 import { Logger } from "./logger";
-import { bitcoinBackend, ethereumBackend } from "./crypto/chains";
+import { bitcoinBackend, ethereumBackend, utxoBackend } from "./crypto/chains";
+import { LITECOIN } from "./crypto/coins";
 import { refreshClients } from "./settings-clients";
 import { Settings, reloadSettings } from "./settings";
 import TaskMetrics from "./tasks/metrics";
 import TaskBitcoin from "./tasks/bitcoin";
+import TaskLitecoin from "./tasks/litecoin";
 import TaskWebhooks from "./tasks/webhooks";
 import TaskEthereum from "./tasks/ethereum";
 import TaskMonero from "./tasks/monero";
@@ -26,6 +28,7 @@ import TaskCalendar from "./tasks/calendar";
 import TaskAccountantPackages from "./tasks/accountant-packages";
 import { isEnabled as emailEnabled } from "./email/mailer";
 import { isEnabled as bitcoinEnabled } from "./payments/bitcoin";
+import { isEnabled as litecoinEnabled } from "./payments/litecoin";
 import { isEnabled as ethereumEnabled } from "./payments/ethereum";
 import { isEnabled as moneroEnabled } from "./payments/monero";
 
@@ -44,6 +47,10 @@ const ACCOUNTANT_PACKAGE_MS = 60 * 60 * 1000;
 
 function bitcoinSource(): string {
 	return bitcoinBackend() === "rpc" ? `node RPC at ${Settings.btc?.rpc_url}` : (Settings.btc?.api_url ?? "");
+}
+
+function litecoinSource(): string {
+	return utxoBackend(LITECOIN) === "rpc" ? `node RPC at ${Settings.ltc?.rpc_url}` : (Settings.ltc?.api_url ?? "");
 }
 
 function ethereumSource(): string {
@@ -144,6 +151,10 @@ namespace Scheduler {
 		const bitcoinInterval = Math.max(Settings.btc?.poll_interval || 60, 10);
 		every(bitcoinInterval * 1000, () => TaskBitcoin.run());
 		if (bitcoinEnabled()) Logger.info(`[BTC] Watching for payments every ${bitcoinInterval} seconds through ${bitcoinSource()}`);
+
+		const litecoinInterval = Math.max(Settings.ltc?.poll_interval || 60, 10);
+		every(litecoinInterval * 1000, () => TaskLitecoin.run());
+		if (litecoinEnabled()) Logger.info(`[LTC] Watching for payments every ${litecoinInterval} seconds through ${litecoinSource()}`);
 
 		const ethereumInterval = Math.max(Settings.eth?.poll_interval || 60, 10);
 		every(ethereumInterval * 1000, () => TaskEthereum.run());

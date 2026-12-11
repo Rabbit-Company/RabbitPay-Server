@@ -10,6 +10,12 @@ import { createInvoice, loadInvoice, loadItems, present, validateInvoiceInput, t
 import { idempotentRequest } from "../../idempotency";
 import { assignAddress, isEnabled as bitcoinEnabled, paymentUri, requiredConfirmations } from "../../payments/bitcoin";
 import {
+	assignAddress as assignLitecoin,
+	isEnabled as litecoinEnabled,
+	paymentUri as litecoinUri,
+	requiredConfirmations as litecoinConfirmations,
+} from "../../payments/litecoin";
+import {
 	assignAddress as assignEthereumAddress,
 	chainId,
 	isEnabled as ethereumEnabled,
@@ -284,6 +290,52 @@ Server.app.post("/api/v1/pay/invoices/:invoice/bitcoin", ApiKey.required(), asyn
 			invoice_currency: assigned.invoice_currency,
 			uri: paymentUri(assigned.address, assigned.expected_amount ?? 0, invoice.reference),
 			confirmations_required: requiredConfirmations(),
+			expires_at: assigned.expires_at,
+		},
+		201
+	);
+});
+
+Server.app.post("/api/v1/pay/invoices/:invoice/litecoin", ApiKey.required(), async (ctx) => {
+	const project = ApiKey.project(ctx);
+
+	if (!litecoinEnabled() || !(await isEnabledFor(project.uuid, "litecoin"))) return Utils.fail(ctx, ErrorCode.PROCESSOR_DISABLED);
+
+	const invoiceId = ctx.params["invoice"];
+	if (!Validate.uuid(invoiceId)) return Utils.fail(ctx, ErrorCode.INVALID_INVOICE_ID);
+
+	const invoice = await loadInvoice(project.uuid, invoiceId);
+	if (!invoice) return Utils.fail(ctx, ErrorCode.INVOICE_NOT_FOUND);
+	if (!PAYABLE_STATUSES.includes(invoice.status)) return Utils.fail(ctx, ErrorCode.INVOICE_NOT_PAYABLE);
+
+	let data: { exchange_rate?: number };
+	try {
+		data = await ctx.body<{ exchange_rate?: number }>();
+	} catch {
+		return Utils.fail(ctx, ErrorCode.REQUIRED_DATA_MISSING);
+	}
+
+	const rate = await resolveRate(data.exchange_rate, invoice.currency, "litecoin");
+	if (rate === null) return Utils.fail(ctx, ErrorCode.INVALID_EXCHANGE_RATE);
+
+	let assigned;
+	try {
+		assigned = await assignLitecoin(project, invoice, rate);
+	} catch (err) {
+		Logger.error(`[PAY] Could not assign a Litecoin address for ${invoice.reference}: ${err}`);
+		return Utils.fail(ctx, ErrorCode.UNKNOWN_ERROR);
+	}
+
+	return Utils.ok(
+		ctx,
+		{
+			address: assigned.address,
+			currency: "litecoin",
+			amount_litoshis: assigned.expected_amount,
+			exchange_rate: assigned.exchange_rate,
+			invoice_currency: assigned.invoice_currency,
+			uri: litecoinUri(assigned.address, assigned.expected_amount ?? 0, invoice.reference),
+			confirmations_required: litecoinConfirmations(),
 			expires_at: assigned.expires_at,
 		},
 		201

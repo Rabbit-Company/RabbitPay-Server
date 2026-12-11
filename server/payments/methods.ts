@@ -4,10 +4,11 @@ import { Logger } from "../logger";
 import { Settings } from "../settings";
 import { checkTarget } from "../webhooks/target";
 import { WatchOnlyKeyError, bitcoinAddressAt, ethereumAddressAt, isBitcoinAddressType, parseBitcoinKey, parseEthereumKey } from "../crypto/watch-only";
+import { utxoCoin } from "../crypto/coins";
 import { FISCAL_PROCESSORS, fiscalBlocked } from "../fiscal/config";
 import { EXTRA_ACCOUNTS_KEY, parseExtraAccounts, type ExtraBankAccount } from "./bank-accounts";
 
-export type ProcessorName = "bitcoin" | "ethereum" | "monero" | "bank_transfer" | "stripe" | "paypal";
+export type ProcessorName = "bitcoin" | "litecoin" | "ethereum" | "monero" | "bank_transfer" | "stripe" | "paypal";
 
 export interface ProcessorField {
 	key: string;
@@ -48,6 +49,32 @@ export const PROCESSORS: ProcessorDescriptor[] = [
 					{ value: "p2wpkh", label: "Native SegWit, bc1q" },
 					{ value: "p2sh-p2wpkh", label: "Nested SegWit, 3" },
 					{ value: "p2pkh", label: "Legacy, 1" },
+				],
+			},
+		],
+	},
+	{
+		name: "litecoin",
+		label: "Litecoin",
+		kind: "crypto",
+		fields: [
+			{
+				key: "xpub",
+				label: "Extended public key",
+				secret: false,
+				hint: "The Ltub, Mtub or zpub of the wallet account that receives payments. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
+			},
+			{
+				key: "address_type",
+				label: "Address type",
+				secret: false,
+				optional: true,
+				hint: "Ledger and Trezor show an Ltub for every account type, so choose the one your account uses",
+				choices: [
+					{ value: "auto", label: "From the key (zpub native, Mtub nested, Ltub legacy)" },
+					{ value: "p2wpkh", label: "Native SegWit, ltc1" },
+					{ value: "p2sh-p2wpkh", label: "Nested SegWit, M" },
+					{ value: "p2pkh", label: "Legacy, L" },
 				],
 			},
 		],
@@ -156,6 +183,8 @@ export function serverSupports(name: string): boolean {
 	switch (name) {
 		case "bitcoin":
 			return Settings.btc?.enabled === true;
+		case "litecoin":
+			return Settings.ltc?.enabled === true;
 		case "ethereum":
 			return Settings.eth?.enabled === true;
 		case "monero":
@@ -173,9 +202,10 @@ export function serverSupports(name: string): boolean {
 
 export async function configProblem(name: string, config: Record<string, string>, checkUrl = true): Promise<string | null> {
 	try {
-		if (name === "bitcoin" && config.xpub) {
+		const coin = utxoCoin(name);
+		if (coin && config.xpub) {
 			if (config.address_type && !isBitcoinAddressType(config.address_type)) return "Choose a valid address type.";
-			parseBitcoinKey(config.xpub, config.address_type);
+			parseBitcoinKey(config.xpub, config.address_type, coin);
 		}
 		if (name === "ethereum" && config.xpub) parseEthereumKey(config.xpub);
 	} catch (err) {
@@ -199,7 +229,8 @@ export function allowsPrivateWallets(): boolean {
 
 export function previewFor(name: string, config: Record<string, string>): string | null {
 	try {
-		if (name === "bitcoin" && config.xpub) return bitcoinAddressAt(parseBitcoinKey(config.xpub, config.address_type), 0);
+		const coin = utxoCoin(name);
+		if (coin && config.xpub) return bitcoinAddressAt(parseBitcoinKey(config.xpub, config.address_type, coin), 0);
 		if (name === "ethereum" && config.xpub) return ethereumAddressAt(parseEthereumKey(config.xpub), 0);
 	} catch {
 		return null;

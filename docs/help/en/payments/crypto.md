@@ -1,6 +1,6 @@
 # Crypto
 
-Accept Bitcoin, Ethereum and Monero straight into your own wallet. RabbitPay gives every invoice its own address, watches it and marks the invoice as paid once the payment is confirmed.
+Accept Bitcoin, Litecoin, Ethereum and Monero straight into your own wallet. RabbitPay gives every invoice its own address, watches it and marks the invoice as paid once the payment is confirmed.
 
 RabbitPay can see incoming payments but can never spend them.
 
@@ -31,6 +31,17 @@ RabbitPay can see incoming payments but can never spend them.
 > **Important:** If the first address is not the one your wallet shows, do not switch Bitcoin on. Payments would go to addresses your wallet does not look at. Check the address type.
 
 Unpaid invoices leave unused addresses behind. If your wallet misses a payment, raise its gap limit.
+
+## Accept Litecoin
+
+Litecoin is set up the same way as Bitcoin, in **Litecoin** in the card **Payment methods**.
+
+1. In your wallet, find the **extended public key** of the Litecoin account. It starts with `Ltub`, `Mtub` or `zpub`. In Ledger Live it is under the account's **Edit account** > **Advanced**, in Electrum-LTC under **Wallet** > **Information**.
+2. Paste it under **Extended public key**.
+3. Choose the **Address type** your account uses. Ledger and Trezor show an `Ltub` for every account, so for a Native SegWit account choose **Native SegWit, ltc1**.
+4. Press **Save** and compare the **First receiving address** with your wallet, then press the switch.
+
+> **Important:** As with Bitcoin, only switch Litecoin on once the first address matches your wallet.
 
 ## Accept Ethereum
 

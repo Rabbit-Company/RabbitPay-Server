@@ -6,7 +6,7 @@ await prepareTest(`sqlite://:memory:`);
 const { BitcoinRpcClient, toSatoshis } = await import("../server/crypto/bitcoin-rpc");
 const { EthereumRpcClient, syntheticHash } = await import("../server/crypto/ethereum-rpc");
 const { MoneroWalletRpc, PICONERO_PER_XMR } = await import("../server/crypto/monero-rpc");
-const { JsonRpcClient, RpcError } = await import("../server/crypto/rpc");
+const { JsonRpcClient, RpcError, parseDigestChallenge } = await import("../server/crypto/rpc");
 
 interface RecordedCall {
 	method: string;
@@ -45,6 +45,60 @@ const base = `http://127.0.0.1:${server.port}`;
 
 afterAll(() => server.stop(true));
 
+/** A JSON-RPC server that, like monero-wallet-rpc, only takes HTTP Digest and offers MD5 and MD5-sess challenges. */
+function digestServer(login: { username: string; password: string }) {
+	const md5 = (value: string) => new Bun.CryptoHasher("md5").update(value).digest("hex");
+	let nonce = crypto.randomUUID();
+	const state = { accepted: 0, challenged: 0, counts: [] as string[] };
+
+	const challenge = () => {
+		state.challenged++;
+		const headers = new Headers();
+		headers.append("WWW-Authenticate", `Digest qop="auth",algorithm=MD5,realm="monero-rpc",nonce="${nonce}",stale=false`);
+		headers.append("WWW-Authenticate", `Digest qop="auth",algorithm=MD5-sess,realm="monero-rpc",nonce="${nonce}",stale=false`);
+		return new Response(null, { status: 401, headers });
+	};
+
+	const digest = Bun.serve({
+		port: 0,
+		async fetch(request) {
+			const body = (await request.json()) as { id: number };
+			const header = request.headers.get("authorization") ?? "";
+			if (!header.startsWith("Digest ")) return challenge();
+
+			const fields = Object.fromEntries([...header.matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g)].map((match) => [match[1], match[2] ?? match[3]]));
+			if (fields.nonce !== nonce) return challenge();
+
+			let ha1 = md5(`${login.username}:${fields.realm}:${login.password}`);
+			if (fields.algorithm === "MD5-sess") ha1 = md5(`${ha1}:${fields.nonce}:${fields.cnonce}`);
+			const ha2 = md5(`POST:${fields.uri}`);
+			const expected = md5(`${ha1}:${fields.nonce}:${fields.nc}:${fields.cnonce}:${fields.qop}:${ha2}`);
+			if (fields.username !== login.username || fields.uri !== new URL(request.url).pathname || fields.response !== expected) return challenge();
+
+			state.accepted++;
+			state.counts.push(fields.nc!);
+			return Response.json({ id: body.id, jsonrpc: "2.0", result: "ok" });
+		},
+	});
+
+	return {
+		url: `http://127.0.0.1:${digest.port}`,
+		get accepted() {
+			return state.accepted;
+		},
+		get challenged() {
+			return state.challenged;
+		},
+		counts: state.counts,
+		rotate() {
+			nonce = crypto.randomUUID();
+		},
+		stop() {
+			digest.stop(true);
+		},
+	};
+}
+
 function reset(next: (method: string, params: any) => unknown) {
 	calls.length = 0;
 	handler = next;
@@ -63,6 +117,56 @@ describe("json rpc transport", () => {
 		reset(() => 1);
 		await new JsonRpcClient({ url: base }).call("ping");
 		expect(calls[0].auth).toBeNull();
+	});
+
+	test("answers a digest challenge the way monero-wallet-rpc asks for it", async () => {
+		const digest = digestServer({ username: "rabbit", password: "hunter2" });
+		try {
+			const client = new JsonRpcClient({ url: `${digest.url}/json_rpc`, username: "rabbit", password: "hunter2" });
+			expect(await client.call<string>("get_version")).toBe("ok");
+			expect(await client.call<string>("get_version")).toBe("ok");
+
+			expect(digest.accepted).toBe(2);
+			expect(digest.challenged).toBe(1);
+			expect(digest.counts).toEqual(["00000001", "00000002"]);
+		} finally {
+			digest.stop();
+		}
+	});
+
+	test("answers again once the server marks the nonce stale", async () => {
+		const digest = digestServer({ username: "rabbit", password: "hunter2" });
+		try {
+			const client = new JsonRpcClient({ url: `${digest.url}/json_rpc`, username: "rabbit", password: "hunter2" });
+			await client.call("get_version");
+			digest.rotate();
+			expect(await client.call<string>("get_version")).toBe("ok");
+			expect(digest.challenged).toBe(2);
+		} finally {
+			digest.stop();
+		}
+	});
+
+	test("reports a wrong digest password as a rejected login", async () => {
+		const digest = digestServer({ username: "rabbit", password: "hunter2" });
+		try {
+			const client = new JsonRpcClient({ url: `${digest.url}/json_rpc`, username: "rabbit", password: "wrong" });
+			const error = await client.call("get_version").catch((err: unknown) => err);
+			expect(error).toBeInstanceOf(RpcError);
+			expect((error as InstanceType<typeof RpcError>).code).toBe(401);
+			expect(digest.accepted).toBe(0);
+		} finally {
+			digest.stop();
+		}
+	});
+
+	test("reads the first digest challenge it can answer", () => {
+		const challenge = parseDigestChallenge(
+			'Basic realm="x", Digest qop="auth-int", realm="a", nonce="skip", Digest qop="auth",algorithm=MD5-sess,realm="monero-rpc",nonce="n1"'
+		);
+		expect(challenge).toEqual({ realm: "monero-rpc", nonce: "n1", opaque: null, qop: "auth", algorithm: "MD5-sess" });
+		expect(parseDigestChallenge('Basic realm="x"')).toBeNull();
+		expect(parseDigestChallenge(null)).toBeNull();
 	});
 
 	test("surfaces an rpc error rather than returning undefined", async () => {

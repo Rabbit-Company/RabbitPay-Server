@@ -1,3 +1,4 @@
+import { BITCOIN, type UtxoCoin } from "./coins";
 import { bitcoinNetworkOf, unusedBitcoinAddress, type ChainProbe, type ChainStatus } from "./chain-status";
 
 export interface AddressPayment {
@@ -27,9 +28,12 @@ export class EsploraClient implements ChainClient, ChainProbe {
 	private readonly baseUrl: string;
 	private readonly timeoutMs: number;
 
-	constructor(baseUrl: string, timeoutMs = 10000) {
+	private readonly coin: UtxoCoin;
+
+	constructor(baseUrl: string, timeoutMs = 10000, coin: UtxoCoin = BITCOIN) {
 		this.baseUrl = baseUrl.replace(/\/+$/, "");
 		this.timeoutMs = timeoutMs;
+		this.coin = coin;
 	}
 
 	private async get<T>(path: string, parse: "json" | "text"): Promise<T> {
@@ -75,8 +79,8 @@ export class EsploraClient implements ChainClient, ChainProbe {
 
 	async status(): Promise<ChainStatus> {
 		const height = await this.tipHeight();
-		const network = bitcoinNetworkOf(await this.get<string>("/block-height/0", "text"));
-		if (!network) return { network: null, height, warnings: ["This API serves a chain that is not a known Bitcoin network."] };
+		const network = bitcoinNetworkOf(await this.get<string>("/block-height/0", "text"), this.coin);
+		if (!network) return { network: null, height, warnings: [`This API serves a chain that is not a known ${this.coin.name} network.`] };
 
 		await this.paymentsTo(unusedBitcoinAddress(network.params), height);
 		return { network: network.name, height, warnings: [] };

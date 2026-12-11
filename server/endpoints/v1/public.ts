@@ -10,6 +10,7 @@ import { companyFor, displayNameOf } from "../../company";
 import { bankInstruction } from "../../payments/bank";
 import { rateFor } from "../../rates/forex";
 import { assignAddress as assignBitcoin, paymentUri as bitcoinUri, requiredConfirmations as bitcoinConfirmations } from "../../payments/bitcoin";
+import { assignAddress as assignLitecoin, paymentUri as litecoinUri, requiredConfirmations as litecoinConfirmations } from "../../payments/litecoin";
 import {
 	assignAddress as assignEthereum,
 	chainId,
@@ -180,7 +181,7 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 	const available = await availableFor(found.project.uuid);
 	if (!available.some((method) => method.processor === processor)) return Utils.fail(ctx, ErrorCode.PROCESSOR_DISABLED);
 
-	const needsRate = processor === "bitcoin" || processor === "ethereum" || processor === "monero";
+	const needsRate = processor === "bitcoin" || processor === "litecoin" || processor === "ethereum" || processor === "monero";
 	let rate = 0;
 
 	if (needsRate) {
@@ -200,6 +201,21 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 				unit: "satoshi",
 				uri: bitcoinUri(assigned.address, assigned.expected_amount ?? 0, found.invoice.reference),
 				confirmations_required: bitcoinConfirmations(),
+				exchange_rate: assigned.exchange_rate ?? undefined,
+				expires_at: assigned.expires_at,
+			});
+		}
+
+		if (processor === "litecoin") {
+			const assigned = await assignLitecoin(found.project, found.invoice, rate);
+			return Utils.ok(ctx, {
+				processor,
+				kind: "crypto",
+				address: assigned.address,
+				amount: assigned.expected_amount,
+				unit: "litoshi",
+				uri: litecoinUri(assigned.address, assigned.expected_amount ?? 0, found.invoice.reference),
+				confirmations_required: litecoinConfirmations(),
 				exchange_rate: assigned.exchange_rate ?? undefined,
 				expires_at: assigned.expires_at,
 			});

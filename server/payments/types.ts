@@ -1,6 +1,7 @@
 export enum ProcessorType {
 	// Crypto
 	BITCOIN = "bitcoin",
+	LITECOIN = "litecoin",
 	ETHEREUM = "ethereum",
 	MONERO = "monero",
 

@@ -44,12 +44,14 @@ export function toSatoshis(bitcoin: number): number {
 export class BitcoinRpcClient implements ChainClient, ChainProbe {
 	private readonly rpc: JsonRpcClient;
 	private readonly wallet: string;
+	private readonly node: string;
 
-	constructor(options: { url: string; username?: string; password?: string; wallet?: string; timeoutMs?: number }) {
+	constructor(options: { url: string; username?: string; password?: string; wallet?: string; timeoutMs?: number; node?: string }) {
 		const base = options.url.replace(/\/+$/, "");
 		const url = options.wallet ? `${base}/wallet/${encodeURIComponent(options.wallet)}` : base;
 		this.rpc = new JsonRpcClient({ url, username: options.username, password: options.password, timeoutMs: options.timeoutMs });
 		this.wallet = options.wallet ?? "";
+		this.node = options.node ?? "Bitcoin Core";
 	}
 
 	async tipHeight(): Promise<number> {
@@ -109,7 +111,7 @@ export class BitcoinRpcClient implements ChainClient, ChainProbe {
 			}
 			if (err instanceof RpcError && METHOD_UNAVAILABLE.has(err.code)) {
 				throw new ChainStatusError(
-					"This node does not offer wallet methods, which Bitcoin Core RPC needs to watch addresses. Use your own node with a wallet, or the Esplora API."
+					`This node does not offer wallet methods, which ${this.node} RPC needs to watch addresses. Use your own node with a wallet, or the Esplora API.`
 				);
 			}
 			throw err;

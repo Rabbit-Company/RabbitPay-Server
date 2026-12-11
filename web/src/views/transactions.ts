@@ -8,7 +8,7 @@ import { loadProject, projectLayout } from "./project";
 import { processorLabel, statusLabel, t, tn, transactionTypeLabel } from "../i18n";
 import { customerFilter, rememberFilters, searchFilter } from "./list-filters";
 
-const PROCESSOR_VALUES = ["bank_transfer", "cash", "bitcoin", "ethereum", "monero", "stripe", "paypal", "credit"];
+const PROCESSOR_VALUES = ["bank_transfer", "cash", "bitcoin", "litecoin", "ethereum", "monero", "stripe", "paypal", "credit"];
 const TRANSACTION_STATUSES = ["pending", "processing", "confirmed", "completed", "failed", "expired", "refunded", "partially_refunded"];
 
 function processorOptions() {
