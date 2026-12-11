@@ -1,6 +1,6 @@
 # Crypto
 
-Accept Bitcoin, Litecoin, Ethereum and Monero straight into your own wallet. RabbitPay gives every invoice its own address, watches it and marks the invoice as paid once the payment is confirmed.
+Accept Bitcoin, Litecoin, Bitcoin Cash, Dogecoin, Ethereum and Monero in your own wallet. Every invoice gets its own address, and RabbitPay marks it as paid once the payment is confirmed.
 
 RabbitPay can see incoming payments but can never spend them.
 
@@ -42,6 +42,16 @@ Litecoin is set up the same way as Bitcoin, in **Litecoin** in the card **Paymen
 4. Press **Save** and compare the **First receiving address** with your wallet, then press the switch.
 
 > **Important:** As with Bitcoin, only switch Litecoin on once the first address matches your wallet.
+
+## Accept Bitcoin Cash and Dogecoin
+
+Both are set up like Litecoin, in **Bitcoin Cash** or **Dogecoin** in the card **Payment methods**. They have no address type to choose, as neither coin has SegWit.
+
+1. In your wallet, find the **extended public key** of the account. For Bitcoin Cash it starts with `xpub`, for Dogecoin with `dgub` or `xpub`. In Ledger Live it is under the account's **Edit account** > **Advanced**.
+2. Paste it under **Extended public key** and press **Save**.
+3. Compare the **First receiving address** with your wallet, then press the switch. Bitcoin Cash addresses start with `bitcoincash:q`, Dogecoin addresses with `D`.
+
+> **Note:** These coins only show up at checkout once the server administrator has connected them to a node.
 
 ## Accept Ethereum
 

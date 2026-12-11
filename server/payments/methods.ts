@@ -8,7 +8,7 @@ import { utxoCoin } from "../crypto/coins";
 import { FISCAL_PROCESSORS, fiscalBlocked } from "../fiscal/config";
 import { EXTRA_ACCOUNTS_KEY, parseExtraAccounts, type ExtraBankAccount } from "./bank-accounts";
 
-export type ProcessorName = "bitcoin" | "litecoin" | "ethereum" | "monero" | "bank_transfer" | "stripe" | "paypal";
+export type ProcessorName = "bitcoin" | "litecoin" | "bitcoin_cash" | "dogecoin" | "ethereum" | "monero" | "bank_transfer" | "stripe" | "paypal";
 
 export interface ProcessorField {
 	key: string;
@@ -76,6 +76,32 @@ export const PROCESSORS: ProcessorDescriptor[] = [
 					{ value: "p2sh-p2wpkh", label: "Nested SegWit, M" },
 					{ value: "p2pkh", label: "Legacy, L" },
 				],
+			},
+		],
+	},
+	{
+		name: "bitcoin_cash",
+		label: "Bitcoin Cash",
+		kind: "crypto",
+		fields: [
+			{
+				key: "xpub",
+				label: "Extended public key",
+				secret: false,
+				hint: "The xpub of the wallet account that receives payments, m/44'/145'/0' on Ledger, Trezor and Electron Cash. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
+			},
+		],
+	},
+	{
+		name: "dogecoin",
+		label: "Dogecoin",
+		kind: "crypto",
+		fields: [
+			{
+				key: "xpub",
+				label: "Extended public key",
+				secret: false,
+				hint: "The dgub or xpub of the wallet account that receives payments, m/44'/3'/0' on Ledger and Trezor. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
 			},
 		],
 	},
@@ -180,11 +206,10 @@ export interface ProcessorState {
 }
 
 export function serverSupports(name: string): boolean {
+	const coin = utxoCoin(name);
+	if (coin) return Settings[coin.settings]?.enabled === true;
+
 	switch (name) {
-		case "bitcoin":
-			return Settings.btc?.enabled === true;
-		case "litecoin":
-			return Settings.ltc?.enabled === true;
 		case "ethereum":
 			return Settings.eth?.enabled === true;
 		case "monero":

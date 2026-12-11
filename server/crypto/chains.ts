@@ -12,8 +12,9 @@ import { PaypalApiClient, type PaypalClient } from "../processors/paypal";
 const utxoChains = new Map<UtxoProcessor, ChainClient>();
 let ethereum: EthereumChainClient | null = null;
 
+/** Coins without a public Esplora API are always watched through a node. */
 export function utxoBackend(coin: UtxoCoin): "rpc" | "esplora" {
-	return Settings[coin.settings]?.backend === "rpc" ? "rpc" : "esplora";
+	return Settings[coin.settings]?.backend === "rpc" || !coin.defaultApiUrl ? "rpc" : "esplora";
 }
 
 export function bitcoinBackend(): "rpc" | "esplora" {
@@ -25,7 +26,7 @@ export function ethereumBackend(): "rpc" | "etherscan" {
 }
 
 export function utxoClientFor(coin: UtxoCoin, config: ServerSettings["btc"]): ChainClient & ChainProbe {
-	return config.backend === "rpc"
+	return config.backend === "rpc" || !coin.defaultApiUrl
 		? new BitcoinRpcClient({
 				url: config.rpc_url || coin.defaultRpcUrl,
 				username: config.rpc_username,

@@ -188,6 +188,51 @@ never hands out the same index twice in either coin.
 > MWEB payments are not detected. Litecoin's private extension blocks are opt in
 > for the payer and most wallets send ordinary transactions to an `ltc1` address.
 
+## Bitcoin Cash and Dogecoin
+
+Both work like Litecoin, with their own settings under Admin, Settings and their
+own key per project, but only through your own node. Neither has a public
+Esplora API worth depending on, so there is no `backend` choice.
+
+```bash
+curl -X POST localhost:8085/api/v1/pay/invoices/$INVOICE/bitcoin_cash \
+  -H "Authorization: Bearer $APIKEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"exchange_rate":400}'
+```
+
+|                       | Bitcoin Cash                                   | Dogecoin                         |
+| --------------------- | ---------------------------------------------- | -------------------------------- |
+| Processor             | `bitcoin_cash`                                 | `dogecoin`                       |
+| Settings              | `bch`                                          | `doge`                           |
+| Key                   | xpub of `m/44'/145'/0'`                        | dgub or xpub of `m/44'/3'/0'`    |
+| Addresses             | CashAddr, `bitcoincash:q...`                   | legacy, `D...`                   |
+| Amount field          | `amount_satoshis`, webhooks `satoshis`         | `amount_koinu`, webhooks `koinu` |
+| URI                   | the address itself, `bitcoincash:q...?amount=` | `dogecoin:D...?amount=`          |
+| Default confirmations | 6, about an hour                               | 20, about 20 minutes             |
+| Node                  | Bitcoin Cash Node, port 8332                   | Dogecoin Core 1.14, port 22555   |
+
+Neither coin has SegWit, so every address is a legacy pay to public key hash
+one. Bitcoin Cash writes them as CashAddr. Both have 10^8 base units per coin.
+
+Bitcoin Cash Node has wallet names but no descriptor wallets. Create a watch
+only wallet and set `rpc_wallet` to its name:
+
+```bash
+bitcoin-cli createwallet rabbitpay true true
+```
+
+Dogecoin Core 1.14 has a single wallet, created on first start, served at the
+RPC root. Leave `rpc_wallet` empty. That wallet holds keys of its own, which
+RabbitPay never uses: it only imports the invoice addresses with
+`importaddress`. Dogecoin Core 1.14 also cannot filter received payments by
+address, so the server lists the wallet's paid addresses and picks the one it
+asks about.
+
+Both nodes can run pruned, with `prune=10000` keeping about 10 GB of blocks.
+Addresses are imported without a rescan, because a new invoice address has no
+history, so a pruned node misses nothing.
+
 ## Ethereum
 
 Works the same way as Bitcoin. Turn it on under Admin, Settings, Ethereum and ask for an address:
@@ -231,23 +276,25 @@ cent.
 ## Choosing a chain backend
 
 Bitcoin, Litecoin and Ethereum can each read the chain from a public HTTP API or from your
-own node, set by `backend` in their config section. Monero only works against
-your own wallet.
+own node, set by `backend` in their config section. Bitcoin Cash and Dogecoin
+only work against your own node, and Monero only against your own wallet.
 
-| Chain    | `backend = "..."` | Reads from                                   |
-| -------- | ----------------- | -------------------------------------------- |
-| Bitcoin  | `esplora`         | mempool.space, blockstream.info, or your own |
-| Bitcoin  | `rpc`             | Bitcoin Core over JSON-RPC                   |
-| Litecoin | `esplora`         | litecoinspace.org, or your own               |
-| Litecoin | `rpc`             | Litecoin Core over JSON-RPC                  |
-| Ethereum | `etherscan`       | Etherscan, or Blockscout which needs no key  |
-| Ethereum | `rpc`             | geth, erigon, reth or similar over JSON-RPC  |
-| Monero   | always RPC        | monero-wallet-rpc                            |
+| Chain        | `backend = "..."` | Reads from                                   |
+| ------------ | ----------------- | -------------------------------------------- |
+| Bitcoin      | `esplora`         | mempool.space, blockstream.info, or your own |
+| Bitcoin      | `rpc`             | Bitcoin Core over JSON-RPC                   |
+| Litecoin     | `esplora`         | litecoinspace.org, or your own               |
+| Litecoin     | `rpc`             | Litecoin Core over JSON-RPC                  |
+| Bitcoin Cash | always RPC        | Bitcoin Cash Node over JSON-RPC              |
+| Dogecoin     | always RPC        | Dogecoin Core over JSON-RPC                  |
+| Ethereum     | `etherscan`       | Etherscan, or Blockscout which needs no key  |
+| Ethereum     | `rpc`             | geth, erigon, reth or similar over JSON-RPC  |
+| Monero       | always RPC        | monero-wallet-rpc                            |
 
-Test connection under Admin, Settings, Bitcoin, Litecoin or Ethereum checks the chosen
+Test connection under Admin, Settings, Bitcoin, Litecoin, Bitcoin Cash, Dogecoin or Ethereum checks the chosen
 backend with the values in the form, saved or not, so you can try a
 configuration before turning the method on. It reports the network and the
-current block. For Bitcoin Core and Litecoin Core it also checks that the wallet is loaded and can
+current block. For the Bitcoin-like nodes it also checks that the wallet is loaded and can
 take watch only addresses, and for an Ethereum node that it is on the configured
 chain id. An Etherscan compatible API is only asked for the transactions of an
 unused address, which is the lookup the server relies on. Nothing is saved and
@@ -257,7 +304,7 @@ A public API sees every address you ask about, so it learns which addresses are
 yours even though it never holds your keys. Your own node avoids that. The
 tradeoff is running one.
 
-Bitcoin and Litecoin over RPC import each assigned address into a watch only wallet, so
+Bitcoin, Litecoin, Bitcoin Cash and Dogecoin over RPC import each assigned address into a watch only wallet, so
 the node needs a loaded wallet named by `rpc_wallet` and an RPC user allowed to
 import. Descriptor wallets are used where available, with a fallback to
 `importaddress` for legacy ones. Payments are then read per transaction, the same

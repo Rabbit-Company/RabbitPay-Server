@@ -11,10 +11,8 @@ import type { UtxoCoin } from "../crypto/coins";
 import type { ChainClient } from "../crypto/esplora";
 import type { CryptoAddressRow, InvoiceRow, ProjectRow, TransactionRow } from "../database/models";
 
-/** Satoshis per bitcoin, and litoshis per litecoin. */
+/** Satoshis per bitcoin, litoshis per litecoin and koinu per dogecoin. */
 export const BASE_UNITS_PER_COIN = 100_000_000;
-
-const DEFAULT_CONFIRMATIONS: Record<UtxoCoin["processor"], number> = { bitcoin: 2, litecoin: 6 };
 
 export function isEnabled(coin: UtxoCoin): boolean {
 	return Settings[coin.settings]?.enabled === true;
@@ -22,7 +20,7 @@ export function isEnabled(coin: UtxoCoin): boolean {
 
 export function requiredConfirmations(coin: UtxoCoin): number {
 	const configured = Settings[coin.settings]?.confirmations;
-	return typeof configured === "number" && configured >= 0 ? configured : DEFAULT_CONFIRMATIONS[coin.processor];
+	return typeof configured === "number" && configured >= 0 ? configured : coin.defaultConfirmations;
 }
 
 function addressLifetimeMs(coin: UtxoCoin): number {
@@ -33,9 +31,9 @@ function tag(coin: UtxoCoin): string {
 	return `[${coin.ticker}]`;
 }
 
-/** Bitcoin webhooks and payment details have always carried satoshis, Litecoin ones carry litoshis. */
+/** Webhooks and payment details carry the amount in the coin's smallest unit: satoshis, litoshis or koinu. */
 function baseAmount(coin: UtxoCoin, baseUnits: number): Record<string, number> {
-	return { [`${coin.unit}s`]: baseUnits };
+	return { [coin.baseUnits]: baseUnits };
 }
 
 function withoutFloatNoise(value: number): number {
@@ -72,7 +70,9 @@ export async function existingAddressFor(coin: UtxoCoin, invoiceId: string): Pro
 
 export function paymentUri(coin: UtxoCoin, address: string, baseUnits: number, label: string): string {
 	const amount = (baseUnits / BASE_UNITS_PER_COIN).toFixed(8);
-	return `${coin.uriScheme}:${address}?amount=${amount}&label=${encodeURIComponent(label)}`;
+	// A CashAddr address already starts with its scheme, bitcoincash:.
+	const target = address.startsWith(`${coin.uriScheme}:`) ? address : `${coin.uriScheme}:${address}`;
+	return `${target}?amount=${amount}&label=${encodeURIComponent(label)}`;
 }
 
 export async function assignAddress(coin: UtxoCoin, project: ProjectRow, invoice: InvoiceRow, rate: number): Promise<CryptoAddressRow> {
@@ -100,7 +100,7 @@ export async function assignAddress(coin: UtxoCoin, project: ProjectRow, invoice
 			${expected}, ${rate}, ${invoice.currency}, ${timestamp}, ${timestamp + addressLifetimeMs(coin)})
 	`;
 
-	Logger.audit(`${tag(coin)} Assigned ${address} to ${invoice.reference} expecting ${expected} ${coin.unit}s`);
+	Logger.audit(`${tag(coin)} Assigned ${address} to ${invoice.reference} expecting ${expected} ${coin.baseUnits}`);
 
 	const [row] = (await Database`SELECT * FROM crypto_addresses WHERE address = ${address}`) as CryptoAddressRow[];
 	return row;
@@ -167,7 +167,7 @@ async function creditPayment(coin: UtxoCoin, row: CryptoAddressRow, txid: string
 
 	if (settled) await applyBalance(Database, row.invoice);
 
-	Logger.audit(`${tag(coin)} Saw ${baseUnits} ${coin.unit}s to ${row.address} in ${txid} (${confirmations} confirmations)`);
+	Logger.audit(`${tag(coin)} Saw ${baseUnits} ${coin.baseUnits} to ${row.address} in ${txid} (${confirmations} confirmations)`);
 
 	enqueueLater(row.project, settled ? "payment.confirmed" : "payment.received", {
 		invoice: row.invoice,

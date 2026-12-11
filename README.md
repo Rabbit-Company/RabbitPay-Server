@@ -2,7 +2,7 @@
 
 RabbitPay is invoicing, payments and bookkeeping for small businesses. It issues
 invoices, takes payments by bank transfer, card, PayPal, Bitcoin, Litecoin,
-Ethereum and Monero, runs a till and an online store, and keeps expenses, reports, timesheets
+Bitcoin Cash, Dogecoin, Ethereum and Monero, runs a till and an online store, and keeps expenses, reports, timesheets
 and payroll next to them. Slovenian fiscal verification (FURS) and e-SLOG
 e-invoices are built in.
 
@@ -26,7 +26,7 @@ license.
 
 Every invoice gets a payment page. Bank transfers show the account
 with a UPN QR or EPC QR code. Stripe and PayPal checkouts credit the invoice from
-signed webhooks. Bitcoin, Litecoin, Ethereum and Monero get a new address per invoice,
+signed webhooks. Bitcoin, Litecoin, Bitcoin Cash, Dogecoin, Ethereum and Monero get a new address per invoice,
 derived from a public key or a view-only wallet, so the server never holds
 spending keys. A script embeds the payment page on your own site.
 

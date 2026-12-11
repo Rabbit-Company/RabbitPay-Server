@@ -4,6 +4,7 @@ import bs58check from "bs58check";
 import * as bitcoin from "bitcoinjs-lib";
 import { hdkey } from "ethereumjs-wallet";
 import { BITCOIN, type UtxoCoin, type UtxoScript } from "./coins";
+import { encodeCashAddr } from "./cashaddr";
 
 export type BitcoinScript = UtxoScript;
 export type BitcoinAddressType = BitcoinScript | "auto";
@@ -21,6 +22,7 @@ export interface BitcoinWatchKey {
 	node: BIP32Interface;
 	network: bitcoin.Network;
 	script: BitcoinScript;
+	coin: UtxoCoin;
 }
 
 function decode(key: string): Uint8Array {
@@ -59,11 +61,18 @@ export function parseBitcoinKey(key: string, addressType: string | undefined = "
 	}
 
 	const script = isBitcoinAddressType(addressType) && addressType !== "auto" ? addressType : known.script;
-	return { node, network: known.network === "main" ? coin.main : coin.test, script };
+	if (!coin.scripts.includes(script)) throw new WatchOnlyKeyError(`${coin.name} has no SegWit addresses. Use the legacy address type.`);
+
+	return { node, network: known.network === "main" ? coin.main : coin.test, script, coin };
 }
 
 export function bitcoinAddressAt(key: BitcoinWatchKey, index: number): string {
 	const pubkey = Buffer.from(key.node.derive(0).derive(index).publicKey);
+
+	if (key.coin.cashAddr && key.script === "p2pkh") {
+		const prefix = key.network === key.coin.main ? key.coin.cashAddr.main : key.coin.cashAddr.test;
+		return encodeCashAddr(prefix, "p2pkh", bitcoin.crypto.hash160(pubkey));
+	}
 
 	const payment =
 		key.script === "p2wpkh"

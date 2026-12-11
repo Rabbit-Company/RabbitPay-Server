@@ -155,6 +155,8 @@ const MONEY_ACCOUNTS: Record<string, SystemAccount> = {
 	paypal: "paypal",
 	bitcoin: "crypto",
 	litecoin: "crypto",
+	bitcoin_cash: "crypto",
+	dogecoin: "crypto",
 	ethereum: "crypto",
 	monero: "crypto",
 };

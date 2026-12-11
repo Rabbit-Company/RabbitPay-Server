@@ -1,11 +1,11 @@
 import { Logger } from "./logger";
 import { bitcoinBackend, ethereumBackend, utxoBackend } from "./crypto/chains";
-import { LITECOIN } from "./crypto/coins";
+import { BITCOIN_CASH, DOGECOIN, LITECOIN, type UtxoCoin } from "./crypto/coins";
 import { refreshClients } from "./settings-clients";
 import { Settings, reloadSettings } from "./settings";
 import TaskMetrics from "./tasks/metrics";
 import TaskBitcoin from "./tasks/bitcoin";
-import TaskLitecoin from "./tasks/litecoin";
+import TaskUtxo from "./tasks/utxo";
 import TaskWebhooks from "./tasks/webhooks";
 import TaskEthereum from "./tasks/ethereum";
 import TaskMonero from "./tasks/monero";
@@ -28,7 +28,7 @@ import TaskCalendar from "./tasks/calendar";
 import TaskAccountantPackages from "./tasks/accountant-packages";
 import { isEnabled as emailEnabled } from "./email/mailer";
 import { isEnabled as bitcoinEnabled } from "./payments/bitcoin";
-import { isEnabled as litecoinEnabled } from "./payments/litecoin";
+import { isEnabled as utxoEnabled } from "./payments/utxo";
 import { isEnabled as ethereumEnabled } from "./payments/ethereum";
 import { isEnabled as moneroEnabled } from "./payments/monero";
 
@@ -49,8 +49,9 @@ function bitcoinSource(): string {
 	return bitcoinBackend() === "rpc" ? `node RPC at ${Settings.btc?.rpc_url}` : (Settings.btc?.api_url ?? "");
 }
 
-function litecoinSource(): string {
-	return utxoBackend(LITECOIN) === "rpc" ? `node RPC at ${Settings.ltc?.rpc_url}` : (Settings.ltc?.api_url ?? "");
+function utxoSource(coin: UtxoCoin): string {
+	const config = Settings[coin.settings];
+	return utxoBackend(coin) === "rpc" ? `node RPC at ${config?.rpc_url}` : (config?.api_url ?? "");
 }
 
 function ethereumSource(): string {
@@ -152,9 +153,11 @@ namespace Scheduler {
 		every(bitcoinInterval * 1000, () => TaskBitcoin.run());
 		if (bitcoinEnabled()) Logger.info(`[BTC] Watching for payments every ${bitcoinInterval} seconds through ${bitcoinSource()}`);
 
-		const litecoinInterval = Math.max(Settings.ltc?.poll_interval || 60, 10);
-		every(litecoinInterval * 1000, () => TaskLitecoin.run());
-		if (litecoinEnabled()) Logger.info(`[LTC] Watching for payments every ${litecoinInterval} seconds through ${litecoinSource()}`);
+		for (const coin of [LITECOIN, BITCOIN_CASH, DOGECOIN]) {
+			const interval = Math.max(Settings[coin.settings]?.poll_interval || 60, 10);
+			every(interval * 1000, () => TaskUtxo.run(coin));
+			if (utxoEnabled(coin)) Logger.info(`[${coin.ticker}] Watching for payments every ${interval} seconds through ${utxoSource(coin)}`);
+		}
 
 		const ethereumInterval = Math.max(Settings.eth?.poll_interval || 60, 10);
 		every(ethereumInterval * 1000, () => TaskEthereum.run());

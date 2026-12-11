@@ -704,6 +704,8 @@ export const en = {
 	"processor.cash": "Cash",
 	"processor.bitcoin": "Bitcoin",
 	"processor.litecoin": "Litecoin",
+	"processor.bitcoin_cash": "Bitcoin Cash",
+	"processor.dogecoin": "Dogecoin",
 	"processor.ethereum": "Ethereum",
 	"processor.monero": "Monero",
 	"processor.stripe": "Stripe",
@@ -1060,6 +1062,10 @@ export const en = {
 		"Copy the account's extended public key from your wallet, for example in Sparrow under Settings, Keystore, or in Electrum under Wallet, Information.",
 	"processors.help_litecoin":
 		"Copy the account's extended public key from your wallet, for example in Ledger Live under the account's Edit account, Advanced, or in Electrum-LTC under Wallet, Information.",
+	"processors.help_bitcoin_cash":
+		"Copy the account's extended public key from your wallet, for example in Ledger Live under the account's Edit account, Advanced, in Trezor Suite under the account's Details, or in Electron Cash under Wallet, Information.",
+	"processors.help_dogecoin":
+		"Copy the account's extended public key from your wallet, for example in Ledger Live under the account's Edit account, Advanced, or in Trezor Suite under the account's Details.",
 	"processors.help_ethereum":
 		"Export the account extended public key with a hardware wallet tool or from your seed on an offline machine. MetaMask does not show it.",
 	"processors.help_monero":
@@ -1121,6 +1127,12 @@ export const en = {
 	"field.litecoin.address_type.p2wpkh": "Native SegWit, ltc1",
 	"field.litecoin.address_type.p2sh-p2wpkh": "Nested SegWit, M",
 	"field.litecoin.address_type.p2pkh": "Legacy, L",
+	"field.bitcoin_cash.xpub": "Extended public key",
+	"field.bitcoin_cash.xpub.hint":
+		"The xpub of the wallet account that receives payments, m/44'/145'/0' on Ledger, Trezor and Electron Cash. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
+	"field.dogecoin.xpub": "Extended public key",
+	"field.dogecoin.xpub.hint":
+		"The dgub or xpub of the wallet account that receives payments, m/44'/3'/0' on Ledger and Trezor. It can only watch, never spend. Raise your wallet's gap limit, unpaid invoices leave gaps.",
 	"field.ethereum.xpub": "Account extended public key",
 	"field.ethereum.xpub.hint": "The xpub of m/44'/60'/0', the path MetaMask, Ledger and Trezor use. Each invoice gets the next address under it.",
 	"field.monero.wallet_rpc_url": "Wallet RPC URL",

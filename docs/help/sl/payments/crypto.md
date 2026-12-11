@@ -1,6 +1,6 @@
 # Kriptovalute
 
-Sprejemajte Bitcoin, Litecoin, Ethereum in Monero naravnost v svojo denarnico. RabbitPay vsakemu računu dodeli svoj naslov, ga spremlja in račun označi kot plačan, ko je plačilo potrjeno.
+Sprejemajte Bitcoin, Litecoin, Bitcoin Cash, Dogecoin, Ethereum in Monero v svojo denarnico. Vsak račun dobi svoj naslov, RabbitPay pa ga označi kot plačanega, ko je plačilo potrjeno.
 
 RabbitPay dohodna plačila vidi, nikoli pa jih ne more porabiti.
 
@@ -42,6 +42,16 @@ Litecoin nastavite enako kot Bitcoin, pod **Litecoin** v kartici **Načini plač
 4. Pritisnite **Shrani** in primerjajte **Prvi prejemni naslov** s svojo denarnico, nato pritisnite stikalo.
 
 > **Pomembno:** Tako kot pri Bitcoinu Litecoin vklopite šele, ko se prvi naslov ujema z vašo denarnico.
+
+## Sprejemajte Bitcoin Cash in Dogecoin
+
+Oba nastavite kot Litecoin, pod **Bitcoin Cash** ali **Dogecoin** v kartici **Načini plačila**. Vrste naslova ni treba izbrati, saj nobeden od njiju nima SegWita.
+
+1. V denarnici poiščite **razširjeni javni ključ** računa. Pri Bitcoin Cash se začne z `xpub`, pri Dogecoinu z `dgub` ali `xpub`. V Ledger Live je pri računu pod **Edit account** > **Advanced**.
+2. Prilepite ga pod **Razširjeni javni ključ** in pritisnite **Shrani**.
+3. Primerjajte **Prvi prejemni naslov** s svojo denarnico, nato pritisnite stikalo. Naslovi Bitcoin Cash se začnejo z `bitcoincash:q`, naslovi Dogecoin pa z `D`.
+
+> **Opomba:** Ta kovanca se pri plačilu prikažeta šele, ko ju skrbnik strežnika poveže z vozliščem.
 
 ## Sprejemajte Ethereum
 

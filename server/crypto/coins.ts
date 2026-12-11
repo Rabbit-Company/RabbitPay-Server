@@ -1,8 +1,8 @@
 import * as bitcoin from "bitcoinjs-lib";
 
 /** The coins that work like Bitcoin: an address per invoice from an extended public key, watched through a node wallet or an Esplora API. */
-export type UtxoProcessor = "bitcoin" | "litecoin";
-export type UtxoSettingsGroup = "btc" | "ltc";
+export type UtxoProcessor = "bitcoin" | "litecoin" | "bitcoin_cash" | "dogecoin";
+export type UtxoSettingsGroup = "btc" | "ltc" | "bch" | "doge";
 export type UtxoScript = "p2wpkh" | "p2sh-p2wpkh" | "p2pkh";
 
 export interface UtxoNetwork {
@@ -15,12 +15,20 @@ export interface UtxoCoin {
 	settings: UtxoSettingsGroup;
 	name: string;
 	ticker: string;
-	/** Smallest unit, as the API and the checkout page name it. */
+	/** Smallest unit, as the checkout page names it. Unique per coin, so it also says which coin an amount is in. */
 	unit: string;
+	/** What webhooks, payment details and the API call amounts in the smallest unit, as in amount_satoshis. */
+	baseUnits: string;
 	uriScheme: string;
 	node: string;
 	defaultRpcUrl: string;
-	defaultApiUrl: string;
+	/** A public Esplora API for the coin, or null when only a node can watch it. */
+	defaultApiUrl: string | null;
+	defaultConfirmations: number;
+	/** The address types the coin has. Coins without SegWit only have legacy addresses. */
+	scripts: UtxoScript[];
+	/** CashAddr prefixes, for coins that write legacy addresses in that format. */
+	cashAddr?: { main: string; test: string };
 	main: bitcoin.Network;
 	test: bitcoin.Network;
 	/** Extended public key versions this coin's wallets export, with the script each one implies. */
@@ -44,10 +52,13 @@ export const BITCOIN: UtxoCoin = {
 	name: "Bitcoin",
 	ticker: "BTC",
 	unit: "satoshi",
+	baseUnits: "satoshis",
 	uriScheme: "bitcoin",
 	node: "Bitcoin Core",
 	defaultRpcUrl: "http://127.0.0.1:8332",
 	defaultApiUrl: "https://mempool.space/api",
+	defaultConfirmations: 2,
+	scripts: ["p2wpkh", "p2sh-p2wpkh", "p2pkh"],
 	main: bitcoin.networks.bitcoin,
 	test: bitcoin.networks.testnet,
 	publicVersions: {
@@ -93,10 +104,13 @@ export const LITECOIN: UtxoCoin = {
 	name: "Litecoin",
 	ticker: "LTC",
 	unit: "litoshi",
+	baseUnits: "litoshis",
 	uriScheme: "litecoin",
 	node: "Litecoin Core",
 	defaultRpcUrl: "http://127.0.0.1:9332",
 	defaultApiUrl: "https://litecoinspace.org/api",
+	defaultConfirmations: 6,
+	scripts: ["p2wpkh", "p2sh-p2wpkh", "p2pkh"],
 	main: LITECOIN_MAIN,
 	test: LITECOIN_TEST,
 	publicVersions: {
@@ -119,7 +133,83 @@ export const LITECOIN: UtxoCoin = {
 	},
 };
 
-export const UTXO_COINS: UtxoCoin[] = [BITCOIN, LITECOIN];
+export const BITCOIN_CASH: UtxoCoin = {
+	processor: "bitcoin_cash",
+	settings: "bch",
+	name: "Bitcoin Cash",
+	ticker: "BCH",
+	unit: "bch_satoshi",
+	baseUnits: "satoshis",
+	uriScheme: "bitcoincash",
+	node: "Bitcoin Cash Node",
+	defaultRpcUrl: "http://127.0.0.1:8332",
+	defaultApiUrl: null,
+	defaultConfirmations: 6,
+	scripts: ["p2pkh"],
+	cashAddr: { main: "bitcoincash", test: "bchtest" },
+	main: bitcoin.networks.bitcoin,
+	test: bitcoin.networks.testnet,
+	// Ledger, Trezor and Electron Cash export xpub for the m/44'/145'/0' account.
+	publicVersions: {
+		[XPUB]: { network: "main", script: "p2pkh" },
+		[TPUB]: { network: "test", script: "p2pkh" },
+	},
+	privateVersions: new Set(SHARED_PRIVATE),
+	keyPrefixes: "xpub",
+	genesis: {
+		"000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f": { name: "mainnet", params: bitcoin.networks.bitcoin },
+	},
+};
+
+const DOGECOIN_MAIN: bitcoin.Network = {
+	messagePrefix: "\x19Dogecoin Signed Message:\n",
+	bech32: "doge",
+	bip32: { public: 0x02facafd, private: 0x02fac398 },
+	pubKeyHash: 0x1e,
+	scriptHash: 0x16,
+	wif: 0x9e,
+};
+
+const DOGECOIN_TEST: bitcoin.Network = {
+	messagePrefix: "\x19Dogecoin Signed Message:\n",
+	bech32: "tdge",
+	bip32: { public: TPUB, private: 0x04358394 },
+	pubKeyHash: 0x71,
+	scriptHash: 0xc4,
+	wif: 0xf1,
+};
+
+export const DOGECOIN: UtxoCoin = {
+	processor: "dogecoin",
+	settings: "doge",
+	name: "Dogecoin",
+	ticker: "DOGE",
+	unit: "koinu",
+	baseUnits: "koinu",
+	uriScheme: "dogecoin",
+	node: "Dogecoin Core",
+	defaultRpcUrl: "http://127.0.0.1:22555",
+	defaultApiUrl: null,
+	// A block a minute, so 20 confirmations take about as long as 2 on Bitcoin.
+	defaultConfirmations: 20,
+	scripts: ["p2pkh"],
+	main: DOGECOIN_MAIN,
+	test: DOGECOIN_TEST,
+	// Dogecoin Core and some wallets write dgub, Ledger and Trezor export xpub for the m/44'/3'/0' account.
+	publicVersions: {
+		0x02facafd: { network: "main", script: "p2pkh" },
+		[XPUB]: { network: "main", script: "p2pkh" },
+		[TPUB]: { network: "test", script: "p2pkh" },
+	},
+	privateVersions: new Set([...SHARED_PRIVATE, 0x02fac398]),
+	keyPrefixes: "dgub or xpub",
+	genesis: {
+		"1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691": { name: "mainnet", params: DOGECOIN_MAIN },
+		bb0a78264637406b6360aad926284d544d7049f45189db5664f3c4d07350559e: { name: "testnet", params: DOGECOIN_TEST },
+	},
+};
+
+export const UTXO_COINS: UtxoCoin[] = [BITCOIN, LITECOIN, BITCOIN_CASH, DOGECOIN];
 
 export function utxoCoin(processor: string): UtxoCoin | undefined {
 	return UTXO_COINS.find((coin) => coin.processor === processor);

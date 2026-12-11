@@ -9,8 +9,8 @@ import { availableFor, configFor } from "../../payments/methods";
 import { companyFor, displayNameOf } from "../../company";
 import { bankInstruction } from "../../payments/bank";
 import { rateFor } from "../../rates/forex";
-import { assignAddress as assignBitcoin, paymentUri as bitcoinUri, requiredConfirmations as bitcoinConfirmations } from "../../payments/bitcoin";
-import { assignAddress as assignLitecoin, paymentUri as litecoinUri, requiredConfirmations as litecoinConfirmations } from "../../payments/litecoin";
+import * as Utxo from "../../payments/utxo";
+import { utxoCoin } from "../../crypto/coins";
 import {
 	assignAddress as assignEthereum,
 	chainId,
@@ -181,7 +181,8 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 	const available = await availableFor(found.project.uuid);
 	if (!available.some((method) => method.processor === processor)) return Utils.fail(ctx, ErrorCode.PROCESSOR_DISABLED);
 
-	const needsRate = processor === "bitcoin" || processor === "litecoin" || processor === "ethereum" || processor === "monero";
+	const coin = utxoCoin(processor);
+	const needsRate = coin !== undefined || processor === "ethereum" || processor === "monero";
 	let rate = 0;
 
 	if (needsRate) {
@@ -191,31 +192,16 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 	}
 
 	try {
-		if (processor === "bitcoin") {
-			const assigned = await assignBitcoin(found.project, found.invoice, rate);
+		if (coin) {
+			const assigned = await Utxo.assignAddress(coin, found.project, found.invoice, rate);
 			return Utils.ok(ctx, {
 				processor,
 				kind: "crypto",
 				address: assigned.address,
 				amount: assigned.expected_amount,
-				unit: "satoshi",
-				uri: bitcoinUri(assigned.address, assigned.expected_amount ?? 0, found.invoice.reference),
-				confirmations_required: bitcoinConfirmations(),
-				exchange_rate: assigned.exchange_rate ?? undefined,
-				expires_at: assigned.expires_at,
-			});
-		}
-
-		if (processor === "litecoin") {
-			const assigned = await assignLitecoin(found.project, found.invoice, rate);
-			return Utils.ok(ctx, {
-				processor,
-				kind: "crypto",
-				address: assigned.address,
-				amount: assigned.expected_amount,
-				unit: "litoshi",
-				uri: litecoinUri(assigned.address, assigned.expected_amount ?? 0, found.invoice.reference),
-				confirmations_required: litecoinConfirmations(),
+				unit: coin.unit,
+				uri: Utxo.paymentUri(coin, assigned.address, assigned.expected_amount ?? 0, found.invoice.reference),
+				confirmations_required: Utxo.requiredConfirmations(coin),
 				exchange_rate: assigned.exchange_rate ?? undefined,
 				expires_at: assigned.expires_at,
 			});

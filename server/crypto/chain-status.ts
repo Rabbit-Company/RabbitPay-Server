@@ -43,6 +43,8 @@ export function unusedEthereumAddress(): string {
 export function failureReason(err: unknown): string {
 	if (err instanceof RpcError && err.code === 401) return "The node rejected the RPC username or password.";
 	if (err instanceof RpcError && err.code === 403) return "The node refused this server. Check which addresses it allows to connect.";
+	if (err instanceof RpcError && err.code === 404)
+		return "The node has no such RPC path. Check the RPC wallet name, and leave it empty for a node with a single wallet, such as Dogecoin Core 1.14.";
 	if (err instanceof Error && err.name === "TimeoutError") return "No answer in time. Check the address and that the service is running.";
 	return err instanceof Error ? err.message : String(err);
 }

@@ -86,7 +86,7 @@ describe("listing processors", () => {
 		const res = await call("GET", `/api/v1/projects/${projectUuid}/processors`, { token: ownerToken });
 		const names = res.data.map((state: any) => state.processor);
 
-		expect(names).toEqual(["bitcoin", "litecoin", "ethereum", "monero", "bank_transfer", "stripe", "paypal"]);
+		expect(names).toEqual(["bitcoin", "litecoin", "bitcoin_cash", "dogecoin", "ethereum", "monero", "bank_transfer", "stripe", "paypal"]);
 	});
 
 	test("asks for a watch-only key for each chain", async () => {
@@ -191,7 +191,7 @@ describe("switching processors on and off", () => {
 	});
 
 	test("rejects an unknown processor", async () => {
-		const res = await call("PUT", `/api/v1/projects/${projectUuid}/processors/dogecoin`, { token: ownerToken, body: { enabled: true } });
+		const res = await call("PUT", `/api/v1/projects/${projectUuid}/processors/notacoin`, { token: ownerToken, body: { enabled: true } });
 		expect(res.error).toBe(1048);
 	});
 

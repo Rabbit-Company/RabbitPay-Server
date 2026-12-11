@@ -3,7 +3,7 @@ import { money } from "../email/templates";
 import type { InvoiceRow, ProjectRow } from "../database/models";
 import { accountsWith, announce, ownerAccounts } from "./announce";
 
-export const ONLINE_PROCESSORS = ["bitcoin", "litecoin", "ethereum", "monero", "stripe", "paypal"];
+export const ONLINE_PROCESSORS = ["bitcoin", "litecoin", "bitcoin_cash", "dogecoin", "ethereum", "monero", "stripe", "paypal"];
 
 type AnnouncedInvoice = Pick<InvoiceRow, "uuid" | "project" | "reference" | "currency">;
 

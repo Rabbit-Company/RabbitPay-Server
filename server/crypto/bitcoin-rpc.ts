@@ -1,6 +1,7 @@
 import { JsonRpcClient, RpcError } from "./rpc";
 import { Logger } from "../logger";
 import type { AddressPayment, ChainClient } from "./esplora";
+import { sameAddress } from "./cashaddr";
 import { ChainStatusError, bitcoinCoreNetworkName, type ChainProbe, type ChainStatus } from "./chain-status";
 
 const SATOSHIS_PER_BITCOIN = 100_000_000;
@@ -36,6 +37,8 @@ interface WalletInfo {
 const WALLET_NOT_FOUND = -18;
 const WALLET_NOT_SPECIFIED = -19;
 const METHOD_UNAVAILABLE = new Set([-32601, -32701]);
+/** Older nodes answer a call with too many parameters with their help text, as a generic error. */
+const MISC_ERROR = -1;
 
 export function toSatoshis(bitcoin: number): number {
 	return Math.round(bitcoin * SATOSHIS_PER_BITCOIN);
@@ -45,6 +48,9 @@ export class BitcoinRpcClient implements ChainClient, ChainProbe {
 	private readonly rpc: JsonRpcClient;
 	private readonly wallet: string;
 	private readonly node: string;
+	/** Set once the node turns out to lack descriptor wallets or the address filter, so the newer call is not tried every time. */
+	private descriptors = true;
+	private addressFilter = true;
 
 	constructor(options: { url: string; username?: string; password?: string; wallet?: string; timeoutMs?: number; node?: string }) {
 		const base = options.url.replace(/\/+$/, "");
@@ -61,21 +67,39 @@ export class BitcoinRpcClient implements ChainClient, ChainProbe {
 	}
 
 	async watch(address: string, label: string): Promise<void> {
-		try {
-			const info = await this.rpc.call<{ descriptor: string }>("getdescriptorinfo", [`addr(${address})`]);
-			await this.rpc.call("importdescriptors", [[{ desc: info.descriptor, timestamp: "now", label, internal: false }]]);
-			return;
-		} catch (err) {
-			Logger.debug(`[BTC] importdescriptors unavailable, falling back to importaddress: ${err}`);
+		if (this.descriptors) {
+			try {
+				const info = await this.rpc.call<{ descriptor: string }>("getdescriptorinfo", [`addr(${address})`]);
+				await this.rpc.call("importdescriptors", [[{ desc: info.descriptor, timestamp: "now", label, internal: false }]]);
+				return;
+			} catch (err) {
+				if (err instanceof RpcError && (METHOD_UNAVAILABLE.has(err.code) || err.code === MISC_ERROR)) this.descriptors = false;
+				Logger.debug(`[RPC] ${this.node} could not import a descriptor, falling back to importaddress: ${err}`);
+			}
 		}
 
 		await this.rpc.call("importaddress", [address, label, false]);
 	}
 
-	async paymentsTo(address: string, _tip?: number): Promise<AddressPayment[]> {
-		const received = await this.rpc.call<ReceivedByAddress[]>("listreceivedbyaddress", [0, true, true, address]);
+	/** Lists what the wallet received at an address. Dogecoin Core 1.14 cannot filter by address, so it lists every address with payments. */
+	private async received(address: string): Promise<ReceivedByAddress[]> {
+		if (this.addressFilter) {
+			try {
+				return await this.rpc.call<ReceivedByAddress[]>("listreceivedbyaddress", [0, true, true, address]);
+			} catch (err) {
+				if (!(err instanceof RpcError && err.code === MISC_ERROR)) throw err;
+				this.addressFilter = false;
+				Logger.debug(`[RPC] ${this.node} cannot filter received payments by address, listing all of them instead`);
+			}
+		}
 
-		const entry = received.find((item) => item.address === address);
+		return this.rpc.call<ReceivedByAddress[]>("listreceivedbyaddress", [0, false, true]);
+	}
+
+	async paymentsTo(address: string, _tip?: number): Promise<AddressPayment[]> {
+		const received = await this.received(address);
+
+		const entry = received.find((item) => item.address !== undefined && sameAddress(item.address, address));
 		if (!entry?.txids?.length) return [];
 
 		const payments: AddressPayment[] = [];
@@ -84,7 +108,7 @@ export class BitcoinRpcClient implements ChainClient, ChainProbe {
 			const transaction = await this.rpc.call<WalletTransaction>("gettransaction", [txid, true]);
 
 			const value = (transaction.details ?? [])
-				.filter((detail) => detail.address === address && detail.category === "receive")
+				.filter((detail) => detail.address !== undefined && sameAddress(detail.address, address) && detail.category === "receive")
 				.reduce((sum, detail) => sum + toSatoshis(detail.amount ?? 0), 0);
 
 			if (value <= 0) continue;

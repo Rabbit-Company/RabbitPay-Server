@@ -208,6 +208,8 @@ export interface ServerSettings {
 	};
 	btc: UtxoChainSettings;
 	ltc: UtxoChainSettings;
+	bch: UtxoChainSettings;
+	doge: UtxoChainSettings;
 }
 
 export interface UtxoChainSettings {
@@ -351,6 +353,30 @@ export const DEFAULT_SETTINGS: ServerSettings = {
 		rpc_wallet: "rabbitpay",
 		api_url: "https://litecoinspace.org/api",
 		confirmations: 6,
+		poll_interval: 60,
+		address_expiry: 3600,
+	},
+	bch: {
+		enabled: false,
+		backend: "rpc",
+		rpc_url: "http://127.0.0.1:8332",
+		rpc_username: "",
+		rpc_password: "",
+		rpc_wallet: "rabbitpay",
+		api_url: "",
+		confirmations: 6,
+		poll_interval: 60,
+		address_expiry: 3600,
+	},
+	doge: {
+		enabled: false,
+		backend: "rpc",
+		rpc_url: "http://127.0.0.1:22555",
+		rpc_username: "",
+		rpc_password: "",
+		rpc_wallet: "",
+		api_url: "",
+		confirmations: 20,
 		poll_interval: 60,
 		address_expiry: 3600,
 	},
@@ -934,6 +960,40 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{ key: "ltc.confirmations", label: "Confirmations", kind: "number", min: 0 },
 			pollField("ltc.poll_interval", 10, "How often the chain is checked."),
 			{ key: "ltc.address_expiry", label: "Address lifetime", hint: "Seconds", kind: "number", min: 60 },
+		],
+	},
+	{
+		id: "bch",
+		label: "Bitcoin Cash",
+		description:
+			"A payment address per invoice, watched through your own Bitcoin Cash Node with a watch-only wallet. Blocks come every 10 minutes, so 6 confirmations take about an hour.",
+		testable: true,
+		fields: [
+			{ key: "bch.enabled", label: "Enable Bitcoin Cash", kind: "boolean" },
+			{ key: "bch.rpc_url", label: "RPC URL", kind: "text" },
+			{ key: "bch.rpc_username", label: "RPC username", kind: "text" },
+			{ key: "bch.rpc_password", label: "RPC password", kind: "secret" },
+			{ key: "bch.rpc_wallet", label: "RPC wallet", kind: "text" },
+			{ key: "bch.confirmations", label: "Confirmations", kind: "number", min: 0 },
+			pollField("bch.poll_interval", 10, "How often the chain is checked."),
+			{ key: "bch.address_expiry", label: "Address lifetime", hint: "Seconds", kind: "number", min: 60 },
+		],
+	},
+	{
+		id: "doge",
+		label: "Dogecoin",
+		description:
+			"A payment address per invoice, watched through your own Dogecoin Core node. Blocks come every minute, so 20 confirmations take about 20 minutes.",
+		testable: true,
+		fields: [
+			{ key: "doge.enabled", label: "Enable Dogecoin", kind: "boolean" },
+			{ key: "doge.rpc_url", label: "RPC URL", kind: "text" },
+			{ key: "doge.rpc_username", label: "RPC username", kind: "text" },
+			{ key: "doge.rpc_password", label: "RPC password", kind: "secret" },
+			{ key: "doge.rpc_wallet", label: "RPC wallet", hint: "Leave empty for Dogecoin Core 1.14, which has a single wallet", kind: "text" },
+			{ key: "doge.confirmations", label: "Confirmations", kind: "number", min: 0 },
+			pollField("doge.poll_interval", 10, "How often the chain is checked."),
+			{ key: "doge.address_expiry", label: "Address lifetime", hint: "Seconds", kind: "number", min: 60 },
 		],
 	},
 	{

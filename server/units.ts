@@ -1,6 +1,8 @@
 export const COIN_UNITS: Record<string, { ticker: string; decimals: number; baseUnit: string }> = {
 	satoshi: { ticker: "BTC", decimals: 8, baseUnit: "satoshis" },
 	litoshi: { ticker: "LTC", decimals: 8, baseUnit: "litoshis" },
+	bch_satoshi: { ticker: "BCH", decimals: 8, baseUnit: "satoshis" },
+	koinu: { ticker: "DOGE", decimals: 8, baseUnit: "koinu" },
 	wei: { ticker: "ETH", decimals: 18, baseUnit: "wei" },
 	piconero: { ticker: "XMR", decimals: 12, baseUnit: "piconero" },
 };
