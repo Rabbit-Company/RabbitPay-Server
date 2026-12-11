@@ -1,6 +1,5 @@
 import Database, { dialect } from "./database/database";
-import { identifier } from "./database/dialect";
-import { schemaTypes } from "./database/schema-types";
+import { createSettingsTable } from "./database/settings-table";
 import Vault from "./crypto/vault";
 import { Logger } from "./logger";
 import {
@@ -46,14 +45,7 @@ function decode(row: SettingRow): unknown {
 }
 
 async function ensureTable() {
-	const types = schemaTypes(dialect);
-	await Database.unsafe(`
-		CREATE TABLE IF NOT EXISTS settings(
-			${identifier("key", dialect)} ${types.text("key")} PRIMARY KEY,
-			value ${types.text("settings_value")} NOT NULL,
-			updated ${types.int64} NOT NULL
-		)
-	`);
+	await createSettingsTable(Database, dialect);
 }
 
 async function store(values: Record<string, SettingValue>) {

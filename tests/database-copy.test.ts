@@ -4,6 +4,7 @@ import { copyDatabase, type CopyEnd } from "../server/database/copy";
 import { identifier, type Dialect } from "../server/database/dialect";
 import { MIGRATIONS, migrate } from "../server/database/migrations";
 import { normalizeIntegers } from "../server/database/numbers";
+import { createSettingsTable } from "../server/database/settings-table";
 
 function memory(): SQL {
 	return new SQL("sqlite://:memory:", { safeIntegers: true });
@@ -18,8 +19,14 @@ async function sqliteEnd(): Promise<CopyEnd> {
 const timestamp = 1_800_000_000_123;
 const amount = 4_500_000_000;
 
-/** A project with rows in several tables, a folder whose key sorts before its parent's, and values that need care. */
+/**
+ * A project with rows in several tables, a folder whose key sorts before its
+ * parent's, values that need care, and a server setting, whose table the server
+ * creates on start rather than in a migration.
+ */
 async function fixture(sql: SQL) {
+	await createSettingsTable(sql, "sqlite");
+	await sql`INSERT INTO settings(key, value, updated) VALUES('backups.interval_hours', '6', ${timestamp})`;
 	const project = "11111111-1111-4111-8111-111111111111";
 	await sql`INSERT INTO accounts(username, email, password, created, updated, accessed, admin)
 		VALUES('owner', 'owner@example.com', 'hash', ${timestamp}, ${timestamp}, ${timestamp}, 1)`;
@@ -72,7 +79,7 @@ describe("database copy", () => {
 
 		const result = await copyDatabase(source, target, (table) => seen.push(table));
 
-		expect(result.rows).toBe(MIGRATIONS.length + 6);
+		expect(result.rows).toBe(MIGRATIONS.length + 7);
 		expect(seen.indexOf("accounts")).toBeLessThan(seen.indexOf("projects"));
 		expect(seen.indexOf("projects")).toBeLessThan(seen.indexOf("file_folders"));
 		expect(await dump(target)).toEqual(await dump(source));
@@ -81,6 +88,16 @@ describe("database copy", () => {
 		const [expense] = normalizeIntegers(await target.sql`SELECT total_amount FROM expenses`);
 		expect(expense.total_amount).toBe(amount);
 		expect(await target.sql.unsafe("PRAGMA foreign_key_check")).toEqual([]);
+		await source.sql.close();
+		await target.sql.close();
+	});
+
+	test("copies a source that never started the server, which has no settings table yet", async () => {
+		const source = await sqliteEnd();
+		await migrate(source.sql, "sqlite");
+		const target = await sqliteEnd();
+		await copyDatabase(source, target);
+		expect(await target.sql`SELECT key FROM settings`).toEqual([]);
 		await source.sql.close();
 		await target.sql.close();
 	});

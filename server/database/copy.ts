@@ -1,6 +1,7 @@
 import { SQL } from "bun";
 import { identifier, type Dialect } from "./dialect";
 import { MIGRATIONS, appliedVersions, migrate } from "./migrations";
+import { createSettingsTable } from "./settings-table";
 
 /** One side of a copy: an open connection and the engine behind it. */
 export interface CopyEnd {
@@ -22,6 +23,15 @@ interface TableShape {
 	dependsOn: string[];
 }
 
+/** Tables the server creates on start rather than in a migration. A database that never ran the server lacks them. */
+const STARTUP_TABLES = new Set(["settings"]);
+
+/** Creates the full schema: the migrations, then the tables the server adds on start. */
+async function createSchema(sql: SQL, dialect: Dialect): Promise<void> {
+	await migrate(sql, dialect);
+	await createSettingsTable(sql, dialect);
+}
+
 /** Rows read and written per statement, kept below every engine's limit on bound values. */
 const MAX_VALUES = 30_000;
 const MAX_ROWS = 1_000;
@@ -34,7 +44,7 @@ const MAX_ROWS = 1_000;
 async function schemaShape(): Promise<TableShape[]> {
 	const sql = new SQL("sqlite://:memory:", { safeIntegers: true });
 	try {
-		await migrate(sql, "sqlite");
+		await createSchema(sql, "sqlite");
 		const names = ((await sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`) as { name: string }[]).map(
 			(row) => row.name
 		);
@@ -100,17 +110,21 @@ async function columnNames(end: CopyEnd, table: string): Promise<string[]> {
 	return (rows as { name: string }[]).map((row) => row.name).sort();
 }
 
-/** Checks that a database has exactly the tables and columns of the current schema. */
+/**
+ * Checks that a database has exactly the tables and columns of the current
+ * schema, allowing the tables the server adds on start to be missing.
+ */
 async function checkLayout(end: CopyEnd, shapes: TableShape[], side: string): Promise<void> {
 	const expected = shapes.map((shape) => shape.name).sort();
 	const actual = await tableNames(end);
-	const missing = expected.filter((name) => !actual.includes(name));
+	const missing = expected.filter((name) => !actual.includes(name) && !STARTUP_TABLES.has(name));
 	const extra = actual.filter((name) => !expected.includes(name));
 	if (missing.length > 0 || extra.length > 0) {
 		const parts = [missing.length > 0 ? `missing ${missing.join(", ")}` : "", extra.length > 0 ? `unknown ${extra.join(", ")}` : ""].filter(Boolean);
 		throw new Error(`The ${side} tables do not match this version of RabbitPay: ${parts.join("; ")}`);
 	}
 	for (const shape of shapes) {
+		if (!actual.includes(shape.name)) continue;
 		const columns = await columnNames(end, shape.name);
 		if (columns.join(",") !== [...shape.columns].sort().join(","))
 			throw new Error(`The ${side} columns of ${shape.name} do not match this version of RabbitPay`);
@@ -129,8 +143,9 @@ async function checkEmptySchema(target: CopyEnd, shapes: TableShape[]): Promise<
 	} catch {
 		throw refuse();
 	}
+	const present = await tableNames(target);
 	for (const shape of shapes) {
-		if (shape.name === "schema_migrations") continue;
+		if (shape.name === "schema_migrations" || !present.includes(shape.name)) continue;
 		const [row] = (await target.sql.unsafe(`SELECT COUNT(*) AS total FROM ${identifier(shape.name, target.dialect)}`)) as { total: number | bigint }[];
 		if (Number(row.total) > 0) throw refuse();
 	}
@@ -225,8 +240,9 @@ export async function copyDatabase(source: CopyEnd, target: CopyEnd, progress: (
 	const shapes = await schemaShape();
 	await checkLayout(source, shapes, "source");
 	if ((await tableNames(target)).length > 0) await checkEmptySchema(target, shapes);
+	const sourceTables = await tableNames(source);
 	if (target.dialect === "sqlite") await target.sql`PRAGMA foreign_keys = ON`;
-	await migrate(target.sql, target.dialect);
+	await createSchema(target.sql, target.dialect);
 	await checkLayout(target, shapes, "target");
 
 	let rows = 0;
@@ -235,6 +251,7 @@ export async function copyDatabase(source: CopyEnd, target: CopyEnd, progress: (
 		await target.sql.begin(async (writer) => {
 			await writer.unsafe(`DELETE FROM ${identifier("schema_migrations", target.dialect)}`);
 			for (const shape of shapes) {
+				if (!sourceTables.includes(shape.name)) continue;
 				let count: number;
 				try {
 					count = await copyTable(reader as unknown as SQL, source.dialect, writer as unknown as SQL, target.dialect, shape);
