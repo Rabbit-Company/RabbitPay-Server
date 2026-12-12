@@ -22,6 +22,11 @@ interface WalletTransaction {
 	details?: TransactionDetail[];
 }
 
+interface ImportResult {
+	success?: boolean;
+	error?: { code?: number; message?: string };
+}
+
 interface BlockchainInfo {
 	chain: string;
 	blocks: number;
@@ -67,18 +72,43 @@ export class BitcoinRpcClient implements ChainClient, ChainProbe {
 	}
 
 	async watch(address: string, label: string): Promise<void> {
+		let descriptorError: unknown = null;
 		if (this.descriptors) {
 			try {
 				const info = await this.rpc.call<{ descriptor: string }>("getdescriptorinfo", [`addr(${address})`]);
-				await this.rpc.call("importdescriptors", [[{ desc: info.descriptor, timestamp: "now", label, internal: false }]]);
+				const results = await this.rpc.call<ImportResult[]>("importdescriptors", [[{ desc: info.descriptor, timestamp: "now", label, internal: false }]]);
+				const failed = Array.isArray(results) ? results.find((result) => result?.success === false) : undefined;
+				if (failed) throw new RpcError(failed.error?.code ?? -4, failed.error?.message ?? "The node did not import the address.");
 				return;
 			} catch (err) {
+				if (err instanceof RpcError && (err.code === WALLET_NOT_FOUND || err.code === WALLET_NOT_SPECIFIED)) throw this.walletError(err);
 				if (err instanceof RpcError && (METHOD_UNAVAILABLE.has(err.code) || err.code === MISC_ERROR)) this.descriptors = false;
+				descriptorError = err;
 				Logger.debug(`[RPC] ${this.node} could not import a descriptor, falling back to importaddress: ${err}`);
 			}
 		}
 
-		await this.rpc.call("importaddress", [address, label, false]);
+		try {
+			await this.rpc.call("importaddress", [address, label, false]);
+		} catch (err) {
+			if (err instanceof RpcError && (err.code === WALLET_NOT_FOUND || err.code === WALLET_NOT_SPECIFIED)) throw this.walletError(err);
+			if (err instanceof RpcError && METHOD_UNAVAILABLE.has(err.code)) {
+				// Bitcoin Core 30 and later have no importaddress. The descriptor error says what is really wrong.
+				this.descriptors = true;
+				if (descriptorError) throw descriptorError;
+			}
+			throw err;
+		}
+	}
+
+	/** A clear message for a wallet that is not loaded, for example after the node restarted. */
+	private walletError(err: RpcError): Error {
+		if (err.code === WALLET_NOT_SPECIFIED) return new Error("The node has several wallets loaded. Enter the name of the one to use as the RPC wallet.");
+		return new Error(
+			this.wallet
+				? `${this.node} has no loaded wallet named ${this.wallet}. Load it with: bitcoin-cli loadwallet ${this.wallet} true`
+				: `${this.node} has no loaded wallet. Create or load one.`
+		);
 	}
 
 	/** Lists what the wallet received at an address. Dogecoin Core 1.14 cannot filter by address, so it lists every address with payments. */

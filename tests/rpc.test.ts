@@ -15,6 +15,16 @@ interface RecordedCall {
 	path: string;
 }
 
+/** An error the fake node answers with its own JSON-RPC code. */
+class CodedError extends Error {
+	constructor(
+		readonly code: number,
+		message: string
+	) {
+		super(message);
+	}
+}
+
 const calls: RecordedCall[] = [];
 let handler: (method: string, params: any) => unknown = () => ({});
 let httpStatus = 200;
@@ -34,7 +44,9 @@ const server = Bun.serve({
 		try {
 			result = handler(body.method, body.params);
 		} catch (err) {
-			return Response.json({ id: body.id, error: { code: -32000, message: String(err) } }, { status: 500 });
+			const code = err instanceof CodedError ? err.code : -32000;
+			const message = err instanceof CodedError ? err.message : String(err);
+			return Response.json({ id: body.id, error: { code, message } }, { status: code === -32601 ? 404 : 500 });
 		}
 
 		return Response.json({ id: body.id, jsonrpc: "2.0", result }, { status: httpStatus });
@@ -255,6 +267,44 @@ describe("bitcoin core backend", () => {
 
 		expect(calls.map((call) => call.method)).toEqual(["getdescriptorinfo", "importaddress"]);
 		expect(calls[1].params).toEqual(["bc1qexample", "INVOICE-1", false]);
+	});
+
+	test("on Bitcoin Core 30, which has no importaddress, reports why the descriptor import failed", async () => {
+		reset((method) => {
+			if (method === "getdescriptorinfo") return { descriptor: "addr(bc1qexample)#checksum" };
+			if (method === "importdescriptors") throw new CodedError(-4, "Cannot import descriptor without private keys to a wallet with private keys enabled");
+			if (method === "importaddress") throw new CodedError(-32601, "Method not found");
+			return {};
+		});
+
+		await expect(new BitcoinRpcClient({ url: base, wallet: "rabbitpay" }).watch("bc1qexample", "INVOICE-1")).rejects.toThrow(
+			"Cannot import descriptor without private keys"
+		);
+	});
+
+	test("checks the result of each imported descriptor", async () => {
+		reset((method) => {
+			if (method === "getdescriptorinfo") return { descriptor: "addr(bc1qexample)#checksum" };
+			if (method === "importdescriptors")
+				return [{ success: false, error: { code: -4, message: "Wallet is currently rescanning. Abort existing rescan or wait." } }];
+			if (method === "importaddress") throw new CodedError(-32601, "Method not found");
+			return {};
+		});
+
+		await expect(new BitcoinRpcClient({ url: base }).watch("bc1qexample", "INVOICE-1")).rejects.toThrow("Wallet is currently rescanning");
+	});
+
+	test("says to load the wallet when the node restarted without it", async () => {
+		reset((method) => {
+			if (method === "getdescriptorinfo") return { descriptor: "addr(bc1qexample)#checksum" };
+			if (method === "importdescriptors") throw new CodedError(-18, "Requested wallet does not exist or is not loaded");
+			return {};
+		});
+
+		await expect(new BitcoinRpcClient({ url: base, wallet: "rabbitpay" }).watch("bc1qexample", "INVOICE-1")).rejects.toThrow(
+			"Bitcoin Core has no loaded wallet named rabbitpay. Load it with: bitcoin-cli loadwallet rabbitpay true"
+		);
+		expect(calls.map((call) => call.method)).toEqual(["getdescriptorinfo", "importdescriptors"]);
 	});
 });
 
