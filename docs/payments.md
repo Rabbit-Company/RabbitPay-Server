@@ -519,6 +519,38 @@ emailed, and a Slovenian project with fiscal verification sends cash and card
 sales to FURS straight away. A cashier only sees the terminal and their own
 sales. Canceling a sale that already has a number issues a credit note.
 
+## Donations
+
+A donation page lets anyone give an amount they choose. Create one under
+Donations, share its link or put a button on your site. Each page has its own:
+
+- name, description and thank-you message
+- minimum amount, maximum amount and currency
+- default amount, which is filled in when the page opens
+- up to eight suggested amounts, shown as buttons
+- choice whether visitors can enter their own amount
+- goal and the amount raised so far, shown only when you switch it on
+- choice whether a message is offered and an email address is required
+
+The donor picks an amount and continues to the usual payment page with the
+payment methods of the project. A name, an email address and a message are
+optional. Whoever leaves an address gets a confirmation once the money arrives.
+
+A donation is never an invoice. It takes no invoice number, carries no VAT, is
+not sent to FURS and gets no PDF or reminder, so a Slovenian project can accept
+donations by card before fiscal verification is set up. The Financial report
+counts it as revenue on the day it arrives, and Accounting posts it to account 7850. The amount that arrived is the amount of the donation, so a crypto payment
+that is slightly off still completes it. A refund and the removal of a payment
+recorded by mistake work as they do for invoices.
+
+A donation that is not paid in 30 days is marked as not paid and its name, email
+address and message are deleted. A payment that arrives later still counts.
+
+Use donations only for gifts. When a supporter gets something in return, such as
+a product, a licence or advertising, that is a sale and needs an invoice. Whether
+a donation is taxed as income depends on the country and the legal form of the
+recipient, so check it with your accountant.
+
 ## Embedding on your own site
 
 Drop the script in and mark an element with the invoice you want paid:
@@ -554,3 +586,16 @@ The overlay reports back with `postMessage`, and the script only accepts message
 from the server it was loaded from, so another page on the site cannot forge a
 payment. Treat `onPaid` as a hint for the interface: confirm against your own
 server through the API or a webhook before shipping anything.
+
+A donation page works the same way. The button is labelled `Donate` unless
+`data-rabbitpay-label` says otherwise, and `data-rabbitpay-language` set to `en`
+or `sl` picks the language instead of following the visitor's browser:
+
+```html
+<div data-rabbitpay-donation="8b1e...-..." data-rabbitpay-label="Support us"></div>
+<script src="https://your-server/embed.js"></script>
+```
+
+`RabbitPay.donate("8b1e...-...", { language: "en", onPaid: ... })` opens it from
+your own code. The overlay stays open on the thank-you message unless
+`closeOnPaid` is `true`.

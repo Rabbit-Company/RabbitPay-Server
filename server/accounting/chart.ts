@@ -92,7 +92,8 @@ export type SystemAccount =
 	| "stock_write_down"
 	| "other_losses"
 	| "goods_revenue_domestic"
-	| "goods_revenue_foreign";
+	| "goods_revenue_foreign"
+	| "donations_received";
 
 export interface ChartAccount {
 	code: string;
@@ -211,6 +212,7 @@ export const DEFAULT_CHART: ChartAccount[] = [
 	{ code: "7630", name: "Prihodki od prodaje trgovskega blaga in materiala na tujem trgu", kind: "revenue", key: "goods_revenue_foreign" },
 	{ code: "7680", name: "Drugi prihodki, povezani s poslovnimi učinki", kind: "revenue", key: null },
 	{ code: "7770", name: "Finančni prihodki iz poslovnih terjatev in poslovnih obveznosti do drugih", kind: "revenue", key: "fx_gains" },
+	{ code: "7850", name: "Prejete donacije in podobni prihodki, ki niso povezani s poslovnimi učinki", kind: "revenue", key: "donations_received" },
 	{ code: "7880", name: "Pozitivne evrske izravnave", kind: "revenue", key: null },
 	{ code: "7890", name: "Ostali prihodki, ki niso povezani s poslovnimi učinki", kind: "revenue", key: null },
 	{ code: "8100", name: "Davek od dohodkov pravnih oseb", kind: "expense", key: "income_tax" },

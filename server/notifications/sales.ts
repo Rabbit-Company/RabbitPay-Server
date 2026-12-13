@@ -45,6 +45,26 @@ export async function notifyInvoicePaid(invoice: AnnouncedInvoice, amount: numbe
 	});
 }
 
+export async function notifyDonation(project: ProjectRow, donation: { name: string | null; amount: number; currency: string }) {
+	await announce({
+		kind: "donation_received",
+		variant: donation.name === null ? "anonymous" : undefined,
+		project,
+		accounts: await accountsWith(project.uuid, Permission.PAYMENT_VIEW),
+		params: { amount: donation.amount, currency: donation.currency, ...(donation.name === null ? {} : { name: donation.name }) },
+		path: `/projects/${project.uuid}/donations`,
+		email: ({ brand, t, url }) => {
+			const params = { amount: money(donation.amount, donation.currency, brand.language), name: donation.name ?? t("email.notify.donation_anonymous") };
+			return {
+				subject: t("email.notify.donation_subject", params),
+				heading: t("email.notify.donation_heading"),
+				paragraphs: [t("email.notify.donation_intro", params)],
+				button: { label: t("email.notify.open_donations"), url },
+			};
+		},
+	});
+}
+
 interface OverdueInvoice {
 	invoice: AnnouncedInvoice;
 	outstanding: number;

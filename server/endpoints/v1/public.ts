@@ -30,6 +30,7 @@ import { issueSnapshotFor, snapshotLogo } from "../../invoice-snapshot";
 import { creditNoteSnapshotFor, creditNoteSnapshotLogo } from "../../credit-note-snapshot";
 import { acceptsPayment } from "../../payments/recorded";
 import { documentKindOf } from "../../proformas";
+import { donationFor, donationPageOf } from "../../donations";
 import type { CreditNoteRow, InvoiceItemRow, InvoiceRow, ProjectRow } from "../../database/models";
 import { orderLanguage } from "../../store/order-language";
 
@@ -124,7 +125,9 @@ Server.app.get("/api/v1/public/invoices/:invoice", publicLimit, async (ctx) => {
 		SELECT description, quantity, unit, unit_price, tax_rate, tax_amount, total_price FROM invoice_items WHERE invoice = ${invoiceId} ORDER BY sort_order
 	`) as InvoiceItemRow[];
 
-	const methods = payable ? await availableFor(found.project.uuid) : [];
+	const methods = payable ? await availableFor(found.project.uuid, { withoutInvoice: kind === "donation" }) : [];
+	const donation = kind === "donation" ? await donationFor(invoiceId) : null;
+	const donationPage = donation ? await donationPageOf(donation) : null;
 
 	const keys = found.invoice.status === "paid" ? await heldKeysOf(invoiceId, "delivered") : [];
 	const pending = found.invoice.status === "paid" && keys.length === 0 ? (await heldKeysOf(invoiceId, "reserved")).length > 0 : false;
@@ -134,7 +137,7 @@ Server.app.get("/api/v1/public/invoices/:invoice", publicLimit, async (ctx) => {
 		document: kind,
 		payable,
 		merchant: displayNameOf(found.project),
-		status: found.invoice.status,
+		status: donation ? (donation.status === "paid" ? "paid" : "open") : found.invoice.status,
 		currency: found.invoice.currency,
 		subtotal: found.invoice.subtotal,
 		discount_amount: found.invoice.discount_amount,
@@ -154,6 +157,7 @@ Server.app.get("/api/v1/public/invoices/:invoice", publicLimit, async (ctx) => {
 		methods: methods.map((method) => ({ processor: method.processor, label: method.label, kind: method.kind })),
 		keys: groupKeys(keys).map((group) => ({ name: group.name, codes: group.codes })),
 		keys_pending: pending,
+		donation: donation ? { page: donationPage?.name ?? null, thank_you: donation.status === "paid" ? (donationPage?.thank_you ?? null) : null } : null,
 	});
 });
 
@@ -162,7 +166,8 @@ Server.app.get("/api/v1/public/invoices/:invoice/pdf", documentLimit, async (ctx
 	if (!Validate.uuid(invoiceId)) return Utils.fail(ctx, ErrorCode.INVALID_INVOICE_ID);
 
 	const found = await load(invoiceId);
-	if (!found || (found.invoice.status === "draft" && (await documentKindOf(found.invoice)) === "invoice")) {
+	const kind = found ? await documentKindOf(found.invoice) : "invoice";
+	if (!found || kind === "donation" || (found.invoice.status === "draft" && kind === "invoice")) {
 		return Utils.fail(ctx, ErrorCode.INVOICE_NOT_FOUND);
 	}
 
@@ -178,7 +183,7 @@ Server.app.post("/api/v1/public/invoices/:invoice/pay/:processor", publicLimit, 
 	if (!(await acceptsPayment(found.invoice))) return Utils.fail(ctx, ErrorCode.INVOICE_NOT_PAYABLE);
 
 	const processor = ctx.params["processor"];
-	const available = await availableFor(found.project.uuid);
+	const available = await availableFor(found.project.uuid, { withoutInvoice: found.invoice.document_type === "donation" });
 	if (!available.some((method) => method.processor === processor)) return Utils.fail(ctx, ErrorCode.PROCESSOR_DISABLED);
 
 	const coin = utxoCoin(processor);

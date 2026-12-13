@@ -30,6 +30,8 @@ import { emailsView } from "./views/emails";
 import { membersView } from "./views/members";
 import { settingsView } from "./views/settings";
 import { payView } from "./views/pay";
+import { donateView } from "./views/donate";
+import { donationsView } from "./views/donations";
 import { posView } from "./views/pos";
 import { converterView } from "./views/converter";
 import { inviteView } from "./views/invite";
@@ -129,9 +131,14 @@ function header(): HTMLElement {
 	);
 }
 
+/** The pages where a customer pays an invoice or gives a donation. */
+function isPayment(path: string): boolean {
+	return path.startsWith("/pay/") || path.startsWith("/donate/");
+}
+
 function isStorefront(path: string): boolean {
 	if (path.startsWith("/shop/")) return true;
-	return domainSlug !== null && !path.startsWith("/customer") && !path.startsWith("/pay/");
+	return domainSlug !== null && !path.startsWith("/customer") && !isPayment(path);
 }
 
 function isStandalone(): boolean {
@@ -140,7 +147,7 @@ function isStandalone(): boolean {
 		isStorefront(path) ||
 		path === "/customer" ||
 		path.startsWith("/customer/") ||
-		path.startsWith("/pay/") ||
+		isPayment(path) ||
 		path === "/account/email" ||
 		path === "/account/password" ||
 		path === "/account/password/reset" ||
@@ -158,8 +165,8 @@ function isStandalone(): boolean {
 function mountShell() {
 	const path = window.location.pathname;
 	const storefront = isStorefront(path);
-	if (!path.startsWith("/projects/") && !path.startsWith("/pay/") && !storefront) applyAccent(null);
-	if (!path.startsWith("/pay/") && !path.endsWith("/print") && !storefront) resetBranding();
+	if (!path.startsWith("/projects/") && !isPayment(path) && !storefront) applyAccent(null);
+	if (!isPayment(path) && !path.endsWith("/print") && !storefront) resetBranding();
 
 	const chrome = getToken() !== null && !isStandalone();
 	if (chrome) watchNotifications();
@@ -271,6 +278,7 @@ define("/customer/profile", () => customerProfileView(), false);
 define("/customer/tickets", () => customerRoute(customerTicketsView), false);
 define("/customer/tickets/:ticket", (params) => customerRoute(() => customerTicketView(params.ticket)), false);
 define("/pay/:invoice", (params) => payView(params.invoice), false);
+define("/donate/:page", (params) => donateView(params.page), false);
 define("/invite/:token", (params) => inviteView(params.token), false);
 define("/meet/:token", (params) => guestMeetingView(params.token), false);
 function landingRoute(routeLanguage: UiLanguage | null): Promise<HTMLElement> | HTMLElement {
@@ -541,6 +549,10 @@ define(
 define(
 	"/projects/:uuid/transactions",
 	projectRoute([Permission.PAYMENT_VIEW], (params) => transactionsView(params.uuid))
+);
+define(
+	"/projects/:uuid/donations",
+	projectRoute([Permission.PAYMENT_VIEW, Permission.ITEM_VIEW], (params) => donationsView(params.uuid))
 );
 define(
 	"/projects/:uuid/emails",

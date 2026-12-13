@@ -1,5 +1,6 @@
 import { Logger } from "../logger";
 import { deliverPendingKeys } from "../key-delivery";
+import { expireDonations } from "../donations";
 import { expireUnpaidOrders, issuePaidDrafts } from "../paid-drafts";
 
 namespace TaskKeys {
@@ -7,6 +8,7 @@ namespace TaskKeys {
 		try {
 			await issuePaidDrafts();
 			await expireUnpaidOrders();
+			await expireDonations();
 		} catch (err) {
 			Logger.error(`[STORE] Order cycle failed: ${err}`);
 		}

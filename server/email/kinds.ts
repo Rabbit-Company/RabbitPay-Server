@@ -29,6 +29,8 @@ const KINDS: Record<EmailKind, true> = {
 	event_reminder: true,
 	store_order: true,
 	invoice_paid: true,
+	donation_received: true,
+	donation_thanks: true,
 	invoice_overdue: true,
 	dunning_letter: true,
 	accountant_package: true,

@@ -18,6 +18,7 @@ Start with [Payment methods](payments/payment-methods), which explains the card 
 | I want to                             | Page                                                 |
 | ------------------------------------- | ---------------------------------------------------- |
 | See what my customer sees when paying | [The payment page](payments/payment-page)            |
+| Accept donations                      | [Donations](payments/donations)                      |
 | See every payment and refund          | [Follow your payments](payments/follow-payments)     |
 | Record a bank transfer or cash        | [Record a payment](invoices/record-payment)          |
 | Return money to a customer            | [Return money](invoices/record-payment#return-money) |

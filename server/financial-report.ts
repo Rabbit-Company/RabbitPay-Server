@@ -19,6 +19,13 @@ export async function financialReport(project: string, from: number, to: number,
 		SELECT currency, issued_at, 'revenue', CASE WHEN document_type = 'credit_note' THEN -subtotal ELSE subtotal END, NULL FROM recorded_invoices
 		WHERE project = ${project} AND issued_at BETWEEN ${from} AND ${to}
 		UNION ALL
+		SELECT t.currency, COALESCE(t.completed_at, t.confirmed_at, t.created), 'revenue', CASE WHEN t.type = 'payment' THEN t.amount ELSE -t.amount END, NULL
+		FROM transactions t JOIN invoices i ON i.uuid = t.invoice
+		WHERE t.project = ${project} AND i.document_type = 'donation'
+			AND ((t.type = 'payment' AND t.status IN ${Database(SETTLED_PAYMENT_STATUSES)})
+				OR (t.type IN ${Database(REFUND_TYPES)} AND t.status IN ${Database(SETTLED_REFUND_STATUSES)}))
+			AND COALESCE(t.completed_at, t.confirmed_at, t.created) BETWEEN ${from} AND ${to}
+		UNION ALL
 		SELECT currency, paid_at, 'received', total_amount, NULL FROM recorded_invoices
 		WHERE project = ${project} AND document_type = 'invoice' AND paid_at BETWEEN ${from} AND ${to}
 		UNION ALL

@@ -30,6 +30,7 @@ export const NOTIFICATION_KINDS = {
 	timesheet_decided: { group: "time", browser: true, email: true, audience: [Permission.TIMESHEET_OWN] },
 	store_order: { group: "sales", browser: true, email: true, audience: [Permission.INVOICE_VIEW] },
 	invoice_paid: { group: "sales", browser: true, email: false, audience: [Permission.INVOICE_VIEW] },
+	donation_received: { group: "sales", browser: true, email: false, audience: [Permission.PAYMENT_VIEW] },
 	invoice_overdue: { group: "sales", browser: true, email: false, audience: [Permission.INVOICE_VIEW] },
 	fiscal_alert: { group: "compliance", browser: true, email: true, locked: ["email"], audience: "owner" },
 } as const satisfies Record<string, NotificationSpec>;

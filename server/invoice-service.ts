@@ -213,7 +213,9 @@ export async function createInvoice(projectId: string, data: InvoiceInput, optio
 }
 
 export async function loadInvoice(projectId: string, invoiceId: string): Promise<InvoiceRow | undefined> {
-	const [invoice] = (await Database`SELECT * FROM invoices WHERE uuid = ${invoiceId} AND project = ${projectId}`) as InvoiceRow[];
+	const [invoice] = (await Database`
+		SELECT * FROM invoices WHERE uuid = ${invoiceId} AND project = ${projectId} AND document_type <> 'donation'
+	`) as InvoiceRow[];
 	return invoice;
 }
 

@@ -266,6 +266,7 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 		);
 		const order = invoice.document === "order";
 		const proforma = invoice.document === "proforma";
+		const donation = invoice.document === "donation";
 		const unissued = order || proforma;
 		const settled = invoice.status === "paid" || (proforma && invoice.outstanding <= 0);
 		const closed = invoice.status === "canceled";
@@ -281,46 +282,51 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 					"div",
 					{},
 					el("p", { class: "muted" }, invoice.merchant),
-					el("h1", {}, formatMoneyIn(invoice.outstanding || invoice.total_amount, invoice.currency, invoice.language))
+					el("h1", {}, formatMoneyIn(donation ? invoice.total_amount : invoice.outstanding || invoice.total_amount, invoice.currency, invoice.language))
 				),
 				statusPill(unissued && invoice.status === "draft" ? (settled ? "paid" : "open") : invoice.status, t)
 			),
 			el(
 				"p",
 				{ class: "muted mono" },
-				order
-					? t("pay.order_number", { reference: invoice.reference })
-					: proforma
-						? t("pay.proforma_number", { reference: invoice.reference })
-						: invoice.reference
+				donation
+					? t("pay.donation_number", { reference: invoice.reference })
+					: order
+						? t("pay.order_number", { reference: invoice.reference })
+						: proforma
+							? t("pay.proforma_number", { reference: invoice.reference })
+							: invoice.reference
 			),
-			el(
-				"div",
-				{ class: "totals" },
-				el(
-					"div",
-					{ class: "totals-row" },
-					el("span", {}, t("invoice.total")),
-					el("span", { class: "mono" }, formatMoneyIn(invoice.total_amount, invoice.currency, invoice.language))
-				),
-				invoice.paid_amount > 0
-					? el(
+			donation
+				? null
+				: el(
+						"div",
+						{ class: "totals" },
+						el(
 							"div",
 							{ class: "totals-row" },
-							el("span", {}, t("invoice.paid")),
-							el("span", { class: "mono" }, formatMoneyIn(invoice.paid_amount, invoice.currency, invoice.language))
+							el("span", {}, t("invoice.total")),
+							el("span", { class: "mono" }, formatMoneyIn(invoice.total_amount, invoice.currency, invoice.language))
+						),
+						invoice.paid_amount > 0
+							? el(
+									"div",
+									{ class: "totals-row" },
+									el("span", {}, t("invoice.paid")),
+									el("span", { class: "mono" }, formatMoneyIn(invoice.paid_amount, invoice.currency, invoice.language))
+								)
+							: null,
+						el(
+							"div",
+							{ class: "totals-row grand" },
+							el("span", {}, t("invoice.outstanding")),
+							el("span", { class: "mono" }, formatMoneyIn(invoice.outstanding, invoice.currency, invoice.language))
 						)
-					: null,
-				el(
-					"div",
-					{ class: "totals-row grand" },
-					el("span", {}, t("invoice.outstanding")),
-					el("span", { class: "mono" }, formatMoneyIn(invoice.outstanding, invoice.currency, invoice.language))
-				)
-			),
-			el("p", { class: "muted" }, unissued ? t("pay.pay_by", { date }) : t("pay.due_on", { date })),
+					),
+			donation ? null : el("p", { class: "muted" }, unissued ? t("pay.pay_by", { date }) : t("pay.due_on", { date })),
+			donation ? el("p", { class: "muted" }, t("pay.donation_note")) : null,
 			unissued ? el("p", { class: "muted" }, t(order ? "pay.order_note" : "pay.proforma_note")) : null,
-			pdfLink(invoiceId, t(order ? "pay.download_order" : proforma ? "pay.download_proforma" : "pay.download_pdf"))
+			donation ? null : pdfLink(invoiceId, t(order ? "pay.download_order" : proforma ? "pay.download_proforma" : "pay.download_pdf"))
 		);
 
 		const items =
@@ -351,7 +357,14 @@ export async function payView(invoiceId: string): Promise<HTMLElement> {
 		if (settled) {
 			body.replaceChildren(
 				summary,
-				el("div", { class: "card paid-banner" }, el("h2", {}, t("pay.paid_heading")), el("p", {}, t("pay.paid_body"))),
+				donation
+					? el(
+							"div",
+							{ class: "card paid-banner" },
+							el("h2", {}, t("pay.donation_heading")),
+							el("p", { class: "donate-text" }, invoice.donation?.thank_you ?? t("pay.donation_body"))
+						)
+					: el("div", { class: "card paid-banner" }, el("h2", {}, t("pay.paid_heading")), el("p", {}, t("pay.paid_body"))),
 				keysCard(invoice, t) ?? el("div", {}),
 				items ?? el("div", {})
 			);

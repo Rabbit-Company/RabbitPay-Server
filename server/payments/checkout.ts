@@ -38,7 +38,7 @@ export async function createStripeCheckout(client: StripeClient, project: Projec
 	const checkout = await client.createCheckout({
 		amountMinor: outstandingOf(invoice),
 		currency: invoice.currency,
-		description: `Invoice ${invoice.reference}`,
+		description: `${invoice.document_type === "donation" ? "Donation" : "Invoice"} ${invoice.reference}`,
 		reference: invoice.uuid,
 		successUrl: urls.success,
 		cancelUrl: urls.cancel,

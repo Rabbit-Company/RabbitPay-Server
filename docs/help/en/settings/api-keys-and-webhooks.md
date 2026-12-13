@@ -23,7 +23,7 @@ A webhook tells your software the moment something happens, for example when an 
 
 ![The Webhooks card with an address](https://cdn.rabbitpay.net/help/en/dark/settings/api-keys-and-webhooks/webhooks.webp)
 
-RabbitPay then sends a request for events such as **invoice.issued**, **invoice.paid**, **invoice.partially_paid**, **invoice.overdue**, **invoice.credited**, **invoice.canceled**, **invoice.refunded**, **payment.received**, **payment.confirmed** and **payment.refunded**.
+RabbitPay then sends a request for events such as **invoice.issued**, **invoice.paid**, **invoice.partially_paid**, **invoice.overdue**, **invoice.credited**, **invoice.canceled**, **invoice.refunded**, **payment.received**, **payment.confirmed**, **payment.refunded** and **donation.received**.
 
 The list below the address shows recent deliveries with the event, status, attempts and the answer your software gave. Deliveries that fail are tried again later. Leave the address empty to turn webhooks off.
 

@@ -1677,6 +1677,54 @@ td.member-fixed ~ td.actions > * {
 	font-size: 1.6rem;
 }
 
+.donate-title {
+	margin: 0.1rem 0 0;
+	font-size: 1.6rem;
+}
+.donate-text {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.donate-raised .muted {
+	margin: 0.35rem 0 0;
+}
+.donate-progress {
+	width: 100%;
+	height: 0.6rem;
+	margin-top: 0.75rem;
+	accent-color: var(--accent);
+}
+.donate-amounts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+.donate-amounts .button {
+	flex: 1 1 5.25rem;
+	justify-content: center;
+	padding: 0.75rem 0.5rem;
+}
+.donate-amounts .button[aria-pressed="true"] {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-text);
+}
+.donate-submit {
+	width: 100%;
+	justify-content: center;
+	padding: 0.85rem 1rem;
+}
+.donate-note {
+	margin: 0.75rem 0 0;
+	font-size: 0.85rem;
+	text-align: center;
+}
+.donation-message {
+	max-width: 24rem;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
 .methods {
 	display: grid;
 	gap: 0.6rem;

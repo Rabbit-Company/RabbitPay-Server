@@ -798,6 +798,55 @@ export const MIGRATIONS: Migration[] = [
 			]);
 		},
 	},
+	{
+		version: 68,
+		name: "donations",
+		up: async (sql, dialect) => {
+			const types = schemaTypes(dialect);
+			await run(sql, dialect, [
+				`CREATE TABLE IF NOT EXISTS donation_pages(
+					uuid ${types.text("uuid")} PRIMARY KEY,
+					project ${types.text("project")} NOT NULL,
+					name ${types.text("name")} NOT NULL,
+					description ${types.text("description")},
+					currency ${types.text("currency")} NOT NULL,
+					min_amount ${types.int64} NOT NULL,
+					max_amount ${types.int64},
+					default_amount ${types.int64},
+					suggested_amounts ${types.text("suggested_amounts")} NOT NULL,
+					custom_amount ${types.flag} NOT NULL DEFAULT 1 CHECK (custom_amount IN (0, 1)),
+					goal_amount ${types.int64},
+					show_raised ${types.flag} NOT NULL DEFAULT 0 CHECK (show_raised IN (0, 1)),
+					ask_message ${types.flag} NOT NULL DEFAULT 1 CHECK (ask_message IN (0, 1)),
+					email_required ${types.flag} NOT NULL DEFAULT 0 CHECK (email_required IN (0, 1)),
+					thank_you ${types.text("thank_you")},
+					active ${types.flag} NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+					created ${types.int64} NOT NULL,
+					updated ${types.int64} NOT NULL,
+					FOREIGN KEY (project) REFERENCES projects(uuid) ON DELETE CASCADE
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_donation_pages_project ON donation_pages(project, created)`,
+				`CREATE TABLE IF NOT EXISTS donations(
+					invoice ${types.text("invoice")} PRIMARY KEY,
+					project ${types.text("project")} NOT NULL,
+					donation_page ${types.text("donation_page")},
+					status ${types.text("status")} NOT NULL,
+					donor_name ${types.text("donor_name")},
+					donor_email ${types.text("donor_email")},
+					message ${types.text("message")},
+					paid_at ${types.int64},
+					created ${types.int64} NOT NULL,
+					updated ${types.int64} NOT NULL,
+					FOREIGN KEY (invoice) REFERENCES invoices(uuid) ON DELETE CASCADE,
+					FOREIGN KEY (project) REFERENCES projects(uuid) ON DELETE CASCADE,
+					FOREIGN KEY (donation_page) REFERENCES donation_pages(uuid) ON DELETE SET NULL,
+					CHECK (status IN ('pending', 'paid', 'expired'))
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_donations_project ON donations(project, status, created)`,
+				`CREATE INDEX IF NOT EXISTS idx_donations_page ON donations(donation_page)`,
+			]);
+		},
+	},
 ];
 
 export class SchemaTooNew extends Error {

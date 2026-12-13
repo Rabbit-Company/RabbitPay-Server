@@ -6,6 +6,7 @@ import { issueDraftsSoon } from "../paid-drafts";
 import { queueInvoiceVerification, submitFiscalSoon } from "../fiscal/documents";
 import { enqueueLater, type WebhookEvent } from "../webhooks/events";
 import { notifyInvoicePaid, ONLINE_PROCESSORS, queueOverdueNotice } from "../notifications/sales";
+import { reopenDonation } from "../donations";
 import type { InvoiceRow, InvoiceStatus } from "../database/models";
 
 export const SETTLED_PAYMENT_STATUSES = ["confirmed", "completed", "refunded", "partially_refunded"];
@@ -85,6 +86,7 @@ export async function applyBalance(sql: SQL, invoiceId: string, paidAt = Date.no
 		WHERE uuid = ${invoiceId}
 	`;
 
+	if (invoice.document_type === "donation" && balance.paid_amount <= 0) await reopenDonation(sql, invoiceId);
 	if (await queueInvoiceVerification(sql, invoiceId)) submitFiscalSoon();
 	if (invoice.status === "draft" && balance.paid_amount > 0) issueDraftsSoon();
 

@@ -182,7 +182,10 @@ interface Candidates {
 
 async function candidates(project: string): Promise<Candidates> {
 	const invoices = (await Database`
-		SELECT * FROM invoices WHERE project = ${project} AND status IN ('open', 'overdue', 'partially_paid') AND issued_at IS NOT NULL
+		SELECT * FROM invoices WHERE project = ${project} AND (
+			(status IN ('open', 'overdue', 'partially_paid') AND issued_at IS NOT NULL)
+			OR (document_type = 'donation' AND uuid IN (SELECT invoice FROM donations WHERE project = ${project} AND status = 'pending'))
+		)
 	`) as InvoiceRow[];
 	const recorded = (await Database`SELECT * FROM recorded_invoices WHERE project = ${project} AND paid_at IS NULL`) as RecordedInvoiceRow[];
 	const expenses = (await Database`SELECT * FROM expenses WHERE project = ${project} AND paid_at IS NULL`) as ExpenseRow[];

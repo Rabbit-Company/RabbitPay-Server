@@ -24,6 +24,7 @@ const ID_COLUMNS = new Set([
 	"record",
 	"run",
 	"proforma",
+	"donation_page",
 	"entry",
 	"reverses",
 	"ledger_account",

@@ -445,6 +445,12 @@ export class LedgerPlanner {
 			});
 		}
 
+		const donations = new Map(
+			((await Database`SELECT * FROM invoices WHERE project = ${project} AND document_type = 'donation' AND paid_amount > 0`) as InvoiceRow[]).map((row) => [
+				row.uuid,
+				row,
+			])
+		);
 		const transactions = (await Database`
 			SELECT * FROM transactions WHERE project = ${project} AND invoice IS NOT NULL AND (
 				(type = 'payment' AND status IN ${Database(SETTLED_PAYMENT_STATUSES)})
@@ -452,6 +458,8 @@ export class LedgerPlanner {
 			)
 		`) as TransactionRow[];
 		for (const transaction of transactions) {
+			const donation = donations.get(transaction.invoice!);
+			if (donation) this.planDonation(donation, transaction);
 			const invoice = byInvoice.get(transaction.invoice!);
 			if (!invoice) continue;
 			const refund = transaction.type !== "payment";
@@ -614,6 +622,32 @@ export class LedgerPlanner {
 				lines: entry.lines(),
 			});
 		}
+	}
+
+	/** A donation has no invoice and no receivable, so it becomes income on the day the money arrives. */
+	private planDonation(donation: InvoiceRow, transaction: TransactionRow) {
+		const refund = transaction.type !== "payment";
+		const sourceType = refund ? "refund" : "payment";
+		const valued = transaction.currency === this.base ? transaction.amount : transaction.base_amount === null ? null : Number(transaction.base_amount);
+		if (valued === null) {
+			this.missing(sourceType, transaction.uuid, donation.reference);
+			return;
+		}
+		const fee = transaction.amount === 0 ? 0 : Math.round((transaction.fee_amount * valued) / transaction.amount);
+		const money = this.moneyFor(`payment:${transaction.uuid}`, MONEY_ACCOUNTS[transaction.processor] ?? "bank");
+		const sign = refund ? -1 : 1;
+		const entry = new EntryBuilder();
+		entry.debit(money, sign * valued);
+		entry.credit(this.chart.system("donations_received"), sign * valued);
+		entry.debit(this.chart.system("payment_fees"), fee);
+		entry.credit(money, fee);
+		this.entries.push({
+			source_type: sourceType,
+			source_id: transaction.uuid,
+			date: settledAt(transaction),
+			description: `${refund ? "Vračilo donacije" : "Prejeta donacija"} ${donation.reference}`,
+			lines: entry.lines(),
+		});
 	}
 
 	private planBankLine(line: BankTransactionRow & { statement_iban: string }) {

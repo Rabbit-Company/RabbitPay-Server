@@ -3,6 +3,8 @@ import { Logger } from "./logger";
 import { canEmail } from "./email/mailer";
 import { queueInvoiceEmail } from "./email/messages";
 import { cancelOrder, findOrder } from "./store/orders";
+import { orderLanguage } from "./store/order-language";
+import { settleDonation } from "./donations";
 import { issueAdvance, issueDraft, proformaFor } from "./proformas";
 import type { CustomerRow, InvoiceRow, ProjectRow } from "./database/models";
 
@@ -34,6 +36,7 @@ export async function issuePaidDraft(invoiceId: string): Promise<string | null> 
 	const [invoice] = (await Database`SELECT * FROM invoices WHERE uuid = ${invoiceId}`) as InvoiceRow[];
 	if (!invoice || invoice.status !== "draft" || invoice.paid_amount <= 0) return null;
 	const [project] = (await Database`SELECT * FROM projects WHERE uuid = ${invoice.project}`) as ProjectRow[];
+	if (invoice.document_type === "donation") return await settleDonation(project, invoice, orderLanguage(invoice, project.language));
 	const to = await recipientOf(invoice);
 
 	if (invoice.document_type === "advance") {
@@ -97,6 +100,7 @@ async function issueBatch(): Promise<number> {
 		SELECT i.uuid AS invoice FROM invoices i
 		WHERE i.status = 'draft' AND i.paid_amount > i.refunded_amount AND (
 			i.document_type = 'advance'
+			OR (i.document_type = 'donation' AND EXISTS (SELECT 1 FROM donations d WHERE d.invoice = i.uuid AND d.status <> 'paid'))
 			OR EXISTS (SELECT 1 FROM proformas p WHERE p.invoice = i.uuid)
 			OR EXISTS (SELECT 1 FROM store_orders o WHERE o.invoice = i.uuid AND o.fulfillment != 'canceled')
 		)

@@ -94,12 +94,12 @@ Server.app.get("/api/v1/projects/:uuid/invoices", Auth.required(), Permissions.r
 				ELSE i.document_type
 			END AS document
 		FROM invoices i LEFT JOIN customers c ON c.uuid = i.customer
-		WHERE i.project = ${project.uuid} ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
+		WHERE i.project = ${project.uuid} AND i.document_type <> 'donation' ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
 		ORDER BY i.created DESC, i.uuid ASC LIMIT ${limit} OFFSET ${offset}
 	`) as (InvoiceRow & { customer_name: string | null; customer_email: string | null })[];
 
 	const [counted] = (await Database`
-		SELECT COUNT(*) AS count FROM invoices i WHERE i.project = ${project.uuid} ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
+		SELECT COUNT(*) AS count FROM invoices i WHERE i.project = ${project.uuid} AND i.document_type <> 'donation' ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
 	`) as { count: number }[];
 
 	const totals = (await Database`
@@ -108,7 +108,7 @@ Server.app.get("/api/v1/projects/:uuid/invoices", Auth.required(), Permissions.r
 				CASE WHEN i.status IN ('open', 'overdue', 'partially_paid') AND i.total_amount - i.credited_amount - i.paid_amount + i.refunded_amount > 0
 				THEN i.total_amount - i.credited_amount - i.paid_amount + i.refunded_amount ELSE 0 END
 			), 0) AS outstanding_amount
-		FROM invoices i WHERE i.project = ${project.uuid} ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
+		FROM invoices i WHERE i.project = ${project.uuid} AND i.document_type <> 'donation' ${statusFilter} ${customerFilter} ${referenceFilter} ${documentFilter}
 		GROUP BY i.currency ORDER BY i.currency
 	`) as { currency: string; count: number; total_amount: number; paid_amount: number; outstanding_amount: number }[];
 

@@ -43,6 +43,13 @@
 		return origin + path + (query.length ? "?" + query.join("&") : "");
 	}
 
+	function donateUrl(page, settings) {
+		var query = ["embed=1"];
+		if (settings.language) query.push("lang=" + encodeURIComponent(settings.language));
+		if (settings.theme) query.push(themeQuery(settings.theme));
+		return origin + "/donate/" + encodeURIComponent(page) + "?" + query.join("&");
+	}
+
 	function styleOnce() {
 		if (document.getElementById("rabbitpay-embed-style")) return;
 
@@ -72,6 +79,16 @@
 		for (var key in settings) merged[key] = settings[key];
 		merged.closeOnPaid = closeOnPaid;
 		return overlayFor(buyUrl(settings), "Checkout", true, merged);
+	}
+
+	function donate(page, options) {
+		if (!page) throw new Error("RabbitPay: a donation page id is required");
+		var settings = options || {};
+		var merged = {};
+		for (var key in settings) merged[key] = settings[key];
+		// The thank-you message stays open until the donor closes it.
+		merged.closeOnPaid = settings.closeOnPaid === true;
+		return overlayFor(donateUrl(page, settings), "Donation", true, merged);
 	}
 
 	function overlayFor(url, title, wide, settings) {
@@ -156,12 +173,13 @@
 
 		var invoice = element.getAttribute("data-rabbitpay-invoice");
 		var product = element.getAttribute("data-rabbitpay-product");
-		if (!invoice && !product) return;
+		var donation = element.getAttribute("data-rabbitpay-donation");
+		if (!invoice && !product && !donation) return;
 
 		element.setAttribute("data-rabbitpay-ready", "1");
 		styleOnce();
 
-		var label = element.getAttribute("data-rabbitpay-label") || (invoice ? "Pay now" : "Buy now");
+		var label = element.getAttribute("data-rabbitpay-label") || (invoice ? "Pay now" : donation ? "Donate" : "Buy now");
 		var button = document.createElement("button");
 		button.type = "button";
 		button.className = "rabbitpay-button";
@@ -170,6 +188,10 @@
 			var theme = element.getAttribute("data-rabbitpay-theme") || undefined;
 			if (invoice) {
 				open(invoice, { theme: theme });
+				return;
+			}
+			if (donation) {
+				donate(donation, { theme: theme, language: element.getAttribute("data-rabbitpay-language") || undefined });
 				return;
 			}
 			buy({
@@ -186,11 +208,11 @@
 	}
 
 	function scan() {
-		var targets = document.querySelectorAll("[data-rabbitpay-invoice], [data-rabbitpay-product]");
+		var targets = document.querySelectorAll("[data-rabbitpay-invoice], [data-rabbitpay-product], [data-rabbitpay-donation]");
 		for (var index = 0; index < targets.length; index++) mount(targets[index]);
 	}
 
-	window.RabbitPay = { open: open, buy: buy, scan: scan, origin: origin };
+	window.RabbitPay = { open: open, buy: buy, donate: donate, scan: scan, origin: origin };
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scan);
 	else scan();

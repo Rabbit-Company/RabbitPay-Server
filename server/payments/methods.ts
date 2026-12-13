@@ -342,9 +342,9 @@ export async function setProcessor(projectId: string, processor: string, enabled
 
 export const FISCAL_PROBLEM = "Needs fiscal verification with FURS. Set it up under Fiscal verification before offering this method.";
 
-export async function statesFor(projectId: string): Promise<ProcessorState[]> {
+export async function statesFor(projectId: string, options: { withoutInvoice?: boolean } = {}): Promise<ProcessorState[]> {
 	const rows = (await Database`SELECT * FROM payment_methods WHERE project = ${projectId}`) as ProcessorRow[];
-	const blocked = await fiscalBlocked(Database, projectId);
+	const blocked = !options.withoutInvoice && (await fiscalBlocked(Database, projectId));
 	const byName = new Map(rows.map((row) => [row.processor, row]));
 
 	const states: ProcessorState[] = [];
@@ -375,8 +375,9 @@ export async function statesFor(projectId: string): Promise<ProcessorState[]> {
 	return states;
 }
 
-export async function availableFor(projectId: string): Promise<ProcessorState[]> {
-	const states = await statesFor(projectId);
+/** Only invoices need fiscal verification, so a donation can be paid with every method that is set up. */
+export async function availableFor(projectId: string, options: { withoutInvoice?: boolean } = {}): Promise<ProcessorState[]> {
+	const states = await statesFor(projectId, options);
 	return states.filter((state) => state.enabled && state.server_available && state.configured);
 }
 

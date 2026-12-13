@@ -18,6 +18,7 @@ Začnite s stranjo [Načini plačila](payments/payment-methods), ki razloži kar
 | Želim                                   | Stran                                                |
 | --------------------------------------- | ---------------------------------------------------- |
 | Videti, kaj ob plačilu vidi moj kupec   | [Plačilna stran](payments/payment-page)              |
+| Sprejemati donacije                     | [Donacije](payments/donations)                       |
 | Videti vsa plačila in vračila           | [Spremljajte plačila](payments/follow-payments)      |
 | Zabeležiti bančno nakazilo ali gotovino | [Zabeležite plačilo](invoices/record-payment)        |
 | Kupcu vrniti denar                      | [Vrnite denar](invoices/record-payment#vrnite-denar) |

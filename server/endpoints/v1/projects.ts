@@ -214,7 +214,7 @@ Server.app.get("/api/v1/projects/:uuid", Auth.required(), Permissions.require(Pe
 	const [stats] = (await Database`
 		SELECT
 			(SELECT COUNT(*) FROM project_members WHERE project_id = ${project.uuid} AND status = 'active') AS members,
-			(SELECT COUNT(*) FROM invoices WHERE project = ${project.uuid}) AS invoices,
+			(SELECT COUNT(*) FROM invoices WHERE project = ${project.uuid} AND document_type <> 'donation') AS invoices,
 			(SELECT COUNT(*) FROM transactions WHERE project = ${project.uuid}) AS transactions,
 			(SELECT COUNT(*) FROM customers WHERE project = ${project.uuid}) AS customers
 	`) as Record<string, number>[];

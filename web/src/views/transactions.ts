@@ -27,7 +27,9 @@ export function settledAt(transaction: Transaction): number {
 	return transaction.completed_at ?? transaction.confirmed_at ?? transaction.created;
 }
 
-export function recordPaymentDialog(projectUuid: string, invoice: Invoice, timezone: string, onRecorded: () => void) {
+type PayableInvoice = Pick<Invoice, "uuid" | "reference" | "currency" | "total_amount" | "paid_amount" | "refunded_amount">;
+
+export function recordPaymentDialog(projectUuid: string, invoice: PayableInvoice, timezone: string, onRecorded: () => void) {
 	const digits = minorUnitDigits(invoice.currency);
 	const outstanding = outstandingOf(invoice);
 
@@ -219,7 +221,16 @@ export async function transactionsView(uuid: string): Promise<HTMLElement> {
 						"td",
 						{},
 						transaction.invoice
-							? el("a", { href: `/projects/${uuid}/invoices/${transaction.invoice}` }, transaction.invoice_reference || t("payments.invoice"))
+							? el(
+									"a",
+									{
+										href:
+											transaction.invoice_type === "donation"
+												? `/projects/${uuid}/donations?search=${encodeURIComponent(transaction.invoice_reference ?? "")}`
+												: `/projects/${uuid}/invoices/${transaction.invoice}`,
+									},
+									transaction.invoice_reference || t("payments.invoice")
+								)
 							: el("span", { class: "muted" }, "-")
 					),
 					withCustomer ? el("td", {}, customerLabel(transaction)) : null,

@@ -35,6 +35,7 @@ export async function storeOrderNumber(invoiceId: string): Promise<string | null
 }
 
 export async function documentKindOf(invoice: Pick<InvoiceRow, "uuid" | "status" | "document_type">): Promise<DocumentKind> {
+	if (invoice.document_type === "donation") return "donation";
 	if (invoice.status !== "draft") return invoice.document_type === "advance" ? "advance" : "invoice";
 	if (await proformaFor(invoice.uuid)) return "proforma";
 	const [order] = (await Database`SELECT 1 AS found FROM store_orders WHERE invoice = ${invoice.uuid}`) as unknown[];

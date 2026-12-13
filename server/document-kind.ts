@@ -1,6 +1,6 @@
 import type { TranslationKey } from "./i18n";
 
-export type DocumentKind = "invoice" | "advance" | "proforma" | "order";
+export type DocumentKind = "invoice" | "advance" | "proforma" | "order" | "donation";
 
 export interface KindedDocument {
 	kind: DocumentKind;
@@ -16,6 +16,7 @@ export const DOCUMENT_TITLES: Record<DocumentKind, TranslationKey> = {
 	advance: "invoice.title_advance",
 	proforma: "invoice.title_proforma",
 	order: "invoice.title_order",
+	donation: "donation.title",
 };
 
 export function documentDateRows(document: KindedDocument): [TranslationKey, number][] {

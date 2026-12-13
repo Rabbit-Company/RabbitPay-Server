@@ -23,7 +23,7 @@ Webhook vašo programsko opremo obvesti v trenutku, ko se kaj zgodi, na primer k
 
 ![Kartica Webhooki z naslovom](https://cdn.rabbitpay.net/help/sl/dark/settings/api-keys-and-webhooks/webhooks.webp)
 
-RabbitPay nato pošlje zahtevo za dogodke, kot so **invoice.issued**, **invoice.paid**, **invoice.partially_paid**, **invoice.overdue**, **invoice.credited**, **invoice.canceled**, **invoice.refunded**, **payment.received**, **payment.confirmed** in **payment.refunded**.
+RabbitPay nato pošlje zahtevo za dogodke, kot so **invoice.issued**, **invoice.paid**, **invoice.partially_paid**, **invoice.overdue**, **invoice.credited**, **invoice.canceled**, **invoice.refunded**, **payment.received**, **payment.confirmed**, **payment.refunded** in **donation.received**.
 
 Seznam pod naslovom pokaže zadnje dostave z dogodkom, stanjem, številom poskusov in odgovorom vaše programske opreme. Neuspele dostave se kasneje poskusijo znova. Pustite naslov prazen, da webhooke izklopite.
 

@@ -48,8 +48,8 @@ async function fileResponse(path: string, cacheControl: string): Promise<Respons
 
 const STOREFRONT_PATH = /^\/shop\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/|$)/;
 const STORE_SITEMAP_PATH = /^\/shop\/([a-z0-9]+(?:-[a-z0-9]+)*)\/sitemap\.xml$/;
-const APPLICATION_PRIVATE_PATHS = ["/projects", "/admin", "/account", "/customer", "/pay/", "/login", "/invite", "/converter", "/meet/"];
-const DOMAIN_PRIVATE_PATHS = ["/customer", "/pay/", "/login"];
+const APPLICATION_PRIVATE_PATHS = ["/projects", "/admin", "/account", "/customer", "/pay/", "/donate/", "/login", "/invite", "/converter", "/meet/"];
+const DOMAIN_PRIVATE_PATHS = ["/customer", "/pay/", "/donate/", "/login"];
 
 interface StoreRequest {
 	slug: string;
@@ -226,7 +226,7 @@ interface Shell {
 }
 
 const EMBED_PATH = /^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})?\/)?embed\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/;
-const PAY_PATH = /^\/pay\/[^/]+\/?$/;
+const PAY_PATH = /^\/(?:pay|donate)\/[^/]+\/?$/;
 
 /** Who may show this page in a frame. Undefined keeps the page unframeable. */
 export function frameAncestorsFor(pathname: string, search: URLSearchParams, embedOrigins: string[] | null): string[] | undefined {

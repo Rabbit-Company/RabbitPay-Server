@@ -2,6 +2,7 @@ import Database from "../database/database";
 import { applyBalance, type InvoiceBalance } from "./ledger";
 import { enqueueLater } from "../webhooks/events";
 import { outstandingOf } from "../invoicing";
+import { awaitsDonation } from "../donations";
 import type { InvoiceRow } from "../database/models";
 
 export const PAYABLE_STATUSES = ["open", "overdue", "partially_paid"];
@@ -20,6 +21,7 @@ export async function isProformaDraft(invoice: Pick<InvoiceRow, "uuid" | "status
 
 export async function awaitsPayment(invoice: InvoiceRow): Promise<boolean> {
 	if (invoice.status !== "draft" || outstandingOf(invoice) <= 0) return false;
+	if (invoice.document_type === "donation") return await awaitsDonation(invoice);
 	return (await awaitsStorePayment(invoice)) || (await isProformaDraft(invoice));
 }
 

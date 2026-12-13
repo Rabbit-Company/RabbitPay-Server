@@ -13,7 +13,8 @@ export type WebhookEvent =
 	| "invoice.credited"
 	| "payment.received"
 	| "payment.confirmed"
-	| "payment.refunded";
+	| "payment.refunded"
+	| "donation.received";
 
 export interface WebhookDeliveryRow {
 	uuid: string;

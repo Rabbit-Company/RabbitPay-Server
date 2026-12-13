@@ -43,6 +43,7 @@ const TABS: ProjectTab[] = [
 	{ id: "dunning", label: "nav.dunning", suffix: "/dunning", permissions: [Permission.INVOICE_VIEW], group: "sales" },
 	{ id: "recurring", label: "nav.recurring", suffix: "/recurring", permissions: [Permission.SUBSCRIPTION_VIEW], group: "sales" },
 	{ id: "transactions", label: "nav.payments", suffix: "/transactions", permissions: [Permission.PAYMENT_VIEW], group: "sales" },
+	{ id: "donations", label: "nav.donations", suffix: "/donations", permissions: [Permission.PAYMENT_VIEW, Permission.ITEM_VIEW], group: "sales" },
 	{ id: "emails", label: "nav.emails", suffix: "/emails", permissions: [Permission.EMAIL_VIEW], group: "sales" },
 	{ id: "customers", label: "nav.customers", suffix: "/customers", permissions: [Permission.CUSTOMER_VIEW], group: "sales" },
 	{ id: "items", label: "nav.items", suffix: "/items", permissions: [Permission.ITEM_VIEW], group: "sales" },

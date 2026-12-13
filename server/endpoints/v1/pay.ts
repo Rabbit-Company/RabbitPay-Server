@@ -230,11 +230,11 @@ Server.app.get("/api/v1/pay/invoices", ApiKey.required(), async (ctx) => {
 	const invoices = (
 		status !== null
 			? await Database`
-					SELECT * FROM invoices WHERE project = ${project.uuid} AND status = ${status}
+					SELECT * FROM invoices WHERE project = ${project.uuid} AND document_type <> 'donation' AND status = ${status}
 					ORDER BY created DESC LIMIT ${limit} OFFSET ${offset}
 				`
 			: await Database`
-					SELECT * FROM invoices WHERE project = ${project.uuid}
+					SELECT * FROM invoices WHERE project = ${project.uuid} AND document_type <> 'donation'
 					ORDER BY created DESC LIMIT ${limit} OFFSET ${offset}
 				`
 	) as InvoiceRow[];

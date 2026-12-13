@@ -60,7 +60,9 @@ import paymentsCryptoEn from "../docs/help/en/payments/crypto.md" with { type: "
 import paymentsCryptoSl from "../docs/help/sl/payments/crypto.md" with { type: "text" };
 import paymentsPaymentPageEn from "../docs/help/en/payments/payment-page.md" with { type: "text" };
 import paymentsPaymentPageSl from "../docs/help/sl/payments/payment-page.md" with { type: "text" };
+import paymentsDonationsEn from "../docs/help/en/payments/donations.md" with { type: "text" };
 import paymentsFollowPaymentsEn from "../docs/help/en/payments/follow-payments.md" with { type: "text" };
+import paymentsDonationsSl from "../docs/help/sl/payments/donations.md" with { type: "text" };
 import paymentsFollowPaymentsSl from "../docs/help/sl/payments/follow-payments.md" with { type: "text" };
 import expensesAndReportsEn from "../docs/help/en/expenses-and-reports/index.md" with { type: "text" };
 import expensesAndReportsSl from "../docs/help/sl/expenses-and-reports/index.md" with { type: "text" };
@@ -305,6 +307,7 @@ export const HELP_SOURCES: HelpModuleSource[] = [
 			{ slug: "paypal", en: paymentsPaypalEn, sl: paymentsPaypalSl },
 			{ slug: "crypto", en: paymentsCryptoEn, sl: paymentsCryptoSl },
 			{ slug: "payment-page", en: paymentsPaymentPageEn, sl: paymentsPaymentPageSl },
+			{ slug: "donations", en: paymentsDonationsEn, sl: paymentsDonationsSl },
 			{ slug: "follow-payments", en: paymentsFollowPaymentsEn, sl: paymentsFollowPaymentsSl },
 		],
 	},

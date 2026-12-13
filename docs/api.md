@@ -396,6 +396,7 @@ so an integration does not have to poll.
 | `payment.received`       | A payment is seen but has not settled yet.                                      |
 | `payment.confirmed`      | A payment settles.                                                              |
 | `payment.refunded`       | A refund is issued.                                                             |
+| `donation.received`      | A donation arrives, with its amount, page, donor name, email and message.       |
 
 Each delivery is a POST carrying:
 
@@ -477,6 +478,33 @@ a status of `refunded`.
 
 Overpayment is recorded as it happened rather than rejected, since a crypto
 payment can easily arrive slightly over.
+
+## Donations
+
+| Method   | Path                                            | Permission       |
+| -------- | ----------------------------------------------- | ---------------- |
+| `GET`    | `/api/v1/projects/:uuid/donation-pages`         | `item.view`      |
+| `POST`   | `/api/v1/projects/:uuid/donation-pages`         | `item.create`    |
+| `PATCH`  | `/api/v1/projects/:uuid/donation-pages/:page`   | `item.edit`      |
+| `DELETE` | `/api/v1/projects/:uuid/donation-pages/:page`   | `item.delete`    |
+| `GET`    | `/api/v1/projects/:uuid/donations`              | `payment.view`   |
+| `GET`    | `/api/v1/projects/:uuid/donations/export`       | `payment.export` |
+| `GET`    | `/api/v1/public/donation-pages/:page`           | none             |
+| `POST`   | `/api/v1/public/donation-pages/:page/donations` | none             |
+
+A donation page takes `name`, `description`, `currency`, `min_amount`,
+`max_amount`, `default_amount`, `suggested_amounts`, `custom_amount`,
+`goal_amount`, `show_raised`, `ask_message`, `email_required`, `thank_you` and
+`active`. Amounts are in minor units, and only `name` is required. `PATCH`
+changes only the fields it is given.
+
+The list of donations takes `status` (`paid` by default, `pending` or `expired`),
+`page`, `search`, `limit` and `offset`.
+
+Posting `amount` and optionally `name`, `email`, `message` and `language` to the
+public route creates a donation and returns `invoice` and `reference`. Send the
+donor to `/pay/<invoice>` to pay it. To record a bank transfer, post to the
+transactions of the project with that id as `invoice`.
 
 ## Inventory
 

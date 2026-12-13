@@ -427,7 +427,43 @@ export interface LicenseOrderRow {
 
 export type ProformaSettlement = "invoice" | "advance";
 
-export type InvoiceDocumentType = "invoice" | "advance";
+export type InvoiceDocumentType = "invoice" | "advance" | "donation";
+
+export interface DonationPageRow {
+	uuid: string;
+	project: string;
+	name: string;
+	description: string | null;
+	currency: string;
+	min_amount: number;
+	max_amount: number | null;
+	default_amount: number | null;
+	suggested_amounts: string;
+	custom_amount: number;
+	goal_amount: number | null;
+	show_raised: number;
+	ask_message: number;
+	email_required: number;
+	thank_you: string | null;
+	active: number;
+	created: number;
+	updated: number;
+}
+
+export type DonationStatus = "pending" | "paid" | "expired";
+
+export interface DonationRow {
+	invoice: string;
+	project: string;
+	donation_page: string | null;
+	status: DonationStatus;
+	donor_name: string | null;
+	donor_email: string | null;
+	message: string | null;
+	paid_at: number | null;
+	created: number;
+	updated: number;
+}
 
 export interface ProformaRow {
 	invoice: string;
@@ -532,6 +568,8 @@ export type EmailKind =
 	| "event_reminder"
 	| "store_order"
 	| "invoice_paid"
+	| "donation_received"
+	| "donation_thanks"
 	| "invoice_overdue"
 	| "dunning_letter"
 	| "accountant_package";

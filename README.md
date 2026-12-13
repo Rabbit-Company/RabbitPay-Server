@@ -177,7 +177,7 @@ Server ID shown under Admin, Overview and can be redeemed once. See
 - [Installation and operation](docs/installation.md): setup, backups, access logs, database and document storage, settings
 - [Administration](docs/administration.md): licensing, registrations, accounts, legal pages, admin API
 - [API](docs/api.md): authentication, projects, customers, invoices, API keys, webhooks, payments, roles
-- [Payments](docs/payments.md): payment methods, crypto, Stripe and PayPal, bank transfer, payment page, terminal, embedding
+- [Payments](docs/payments.md): payment methods, crypto, Stripe and PayPal, bank transfer, payment page, terminal, donations, embedding
 - [Invoices and documents](docs/invoices.md): numbering, languages, date formats, printing, digital products
 - [Slovenian compliance](docs/slovenia.md): e-SLOG, UJP, e-invoice signing, FURS fiscal verification, DDV periods
 - [Expenses and reports](docs/expenses-and-reports.md): expenses, supplier e-invoice import, recurring expenses, financial reports

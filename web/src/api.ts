@@ -1,3 +1,4 @@
+import type { DonationLimits } from "../../server/donation-rules";
 import type { NotificationChannel, NotificationGroup, NotificationKind } from "../../server/notifications/kinds";
 import type { EmailKind, EmailRoute, EmailStatus, ExpenseRow, RecurringExpenseRow } from "../../server/database/models";
 import type { ExpenseInput, ExpenseScheduleInput, ExpenseVatLineInput } from "../../server/expense-types";
@@ -2014,7 +2015,7 @@ export interface Invoice extends ReferenceDocumentColumns {
 	source_proforma?: { uuid: string; reference: string } | null;
 }
 
-export type DocumentKind = "invoice" | "advance" | "proforma" | "order";
+export type DocumentKind = "invoice" | "advance" | "proforma" | "order" | "donation";
 export type ProformaSettlement = "invoice" | "advance";
 export type NumberSeries = "invoice" | "proforma" | "order" | "dunning";
 
@@ -2353,6 +2354,7 @@ export interface Transaction {
 	completed_at: number | null;
 	created: number;
 	invoice_reference?: string | null;
+	invoice_type?: string | null;
 	customer_name?: string | null;
 	customer_email?: string | null;
 	refunds?: Transaction[];
@@ -2428,6 +2430,61 @@ export interface PublicInvoice {
 	methods: { processor: string; label: string; kind: string }[];
 	keys: { name: string; codes: string[] }[];
 	keys_pending: boolean;
+	donation: { page: string | null; thank_you: string | null } | null;
+}
+
+export interface PublicDonationPage extends DonationLimits {
+	name: string;
+	description: string | null;
+	merchant: string;
+	currency: string;
+	max_amount: number;
+	goal_amount: number | null;
+	raised: number | null;
+	donations: number | null;
+	ask_message: boolean;
+	email_required: boolean;
+	available: boolean;
+	language: string;
+	accent_color: string | null;
+	branding: Branding;
+}
+
+export interface DonationPageInput extends DonationLimits {
+	name: string;
+	description: string | null;
+	currency: string;
+	goal_amount: number | null;
+	show_raised: boolean;
+	ask_message: boolean;
+	email_required: boolean;
+	thank_you: string | null;
+	active: boolean;
+}
+
+export interface DonationPage extends DonationPageInput {
+	uuid: string;
+	raised: number;
+	donations: number;
+	url: string;
+	created: number;
+	updated: number;
+}
+
+export interface Donation {
+	uuid: string;
+	reference: string;
+	page: string | null;
+	page_name: string | null;
+	status: "paid" | "pending" | "expired" | "refunded";
+	currency: string;
+	amount: number;
+	donor_name: string | null;
+	donor_email: string | null;
+	message: string | null;
+	payment: string | null;
+	paid_at: number | null;
+	created: number;
 }
 
 export interface PaymentInstruction {
@@ -2651,12 +2708,47 @@ export const PublicApi = {
 		return publicRequest<PublicInvoice>("GET", `/invoices/${uuid}`);
 	},
 
+	donationPage(page: string) {
+		return publicRequest<PublicDonationPage>("GET", `/donation-pages/${page}`);
+	},
+
+	donate(page: string, body: { amount: number; name: string | null; email: string | null; message: string | null; language: string }) {
+		return publicRequest<{ invoice: string; reference: string }>("POST", `/donation-pages/${page}/donations`, body);
+	},
+
 	start(uuid: string, processor: string) {
 		return publicRequest<PaymentInstruction>("POST", `/invoices/${uuid}/pay/${processor}`);
 	},
 };
 
 export const Api = {
+	donationPages(uuid: string) {
+		return request<DonationPage[]>("GET", `/projects/${uuid}/donation-pages`);
+	},
+
+	createDonationPage(uuid: string, body: DonationPageInput) {
+		return request<DonationPage>("POST", `/projects/${uuid}/donation-pages`, body);
+	},
+
+	updateDonationPage(uuid: string, page: string, body: Partial<DonationPageInput>) {
+		return request<DonationPage>("PATCH", `/projects/${uuid}/donation-pages/${page}`, body);
+	},
+
+	deleteDonationPage(uuid: string, page: string) {
+		return request<void>("DELETE", `/projects/${uuid}/donation-pages/${page}`);
+	},
+
+	donations(uuid: string, options: { search?: string; status?: string; page?: string; limit?: number; offset?: number } = {}) {
+		return request<{ donations: Donation[]; total: number; totals: { currency: string; received: number }[]; limit: number; offset: number }>(
+			"GET",
+			`/projects/${uuid}/donations${listQuery(options)}`
+		);
+	},
+
+	exportDonations(uuid: string) {
+		return requestFile(`/projects/${uuid}/donations/export`, "donations.csv");
+	},
+
 	recordedInvoices(uuid: string, options: { from?: number; to?: number; offset?: number; limit?: number }) {
 		return request<{ recorded_invoices: RecordedInvoice[]; total: number; limit: number; offset: number }>(
 			"GET",

@@ -48,7 +48,12 @@ interface RefundBody {
 const PROCESSORS = new Set<string>(Object.values(ProcessorType));
 const TYPE_FILTERS = new Set(["payment", "refund"]);
 
-type ListedTransaction = TransactionRow & { invoice_reference: string | null; customer_name: string | null; customer_email: string | null };
+type ListedTransaction = TransactionRow & {
+	invoice_reference: string | null;
+	invoice_type: string | null;
+	customer_name: string | null;
+	customer_email: string | null;
+};
 
 function present<Row extends TransactionRow>(transaction: Row) {
 	return { ...transaction, payment_details: transaction.payment_details === null ? null : JSON.parse(transaction.payment_details) };
@@ -87,7 +92,7 @@ Server.app.get("/api/v1/projects/:uuid/transactions", Auth.required(), Permissio
 	const searchFilter = search === null ? Database`` : Database`AND ${textSearch(Database, search, [Database`i.reference`, Database`t.processor_tx_id`])}`;
 
 	const transactions = (await Database`
-		SELECT t.*, i.reference AS invoice_reference, c.name AS customer_name, c.email AS customer_email
+		SELECT t.*, i.reference AS invoice_reference, i.document_type AS invoice_type, c.name AS customer_name, c.email AS customer_email
 		FROM transactions t
 		LEFT JOIN invoices i ON i.uuid = t.invoice
 		LEFT JOIN customers c ON c.uuid = COALESCE(t.customer, i.customer)
@@ -198,7 +203,8 @@ Server.app.post("/api/v1/projects/:uuid/transactions", Auth.required(), Permissi
 
 	const status = data.status ?? "completed";
 	if (!["pending", "confirmed", "completed"].includes(status)) return Utils.fail(ctx, ErrorCode.INVALID_TRANSACTION_STATUS);
-	if (FISCAL_PROCESSORS.has(data.processor!) && (await fiscalBlocked(Database, project.uuid))) return Utils.fail(ctx, ErrorCode.FISCAL_NOT_CONFIGURED);
+	if (invoice.document_type !== "donation" && FISCAL_PROCESSORS.has(data.processor!) && (await fiscalBlocked(Database, project.uuid)))
+		return Utils.fail(ctx, ErrorCode.FISCAL_NOT_CONFIGURED);
 
 	const backdated = paidAt !== null && status !== "pending";
 	if (backdated && (await closedYear(project.uuid, paidAt))) return Utils.fail(ctx, ErrorCode.YEAR_CLOSED);
