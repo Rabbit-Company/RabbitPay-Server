@@ -1,3 +1,4 @@
+import { PasswordChecksBusy } from "./passwords";
 import { Web } from "@rabbit-company/web";
 import { Logger } from "./logger";
 import { logger } from "@rabbit-company/web-middleware/logger";
@@ -34,6 +35,7 @@ export namespace Server {
 			try {
 				return await next();
 			} catch (err) {
+				if (err instanceof PasswordChecksBusy) return Utils.jsonError(ErrorCode.PASSWORD_CHECKS_BUSY);
 				if (err instanceof NumberingExhausted) return Utils.jsonError(ErrorCode.INVOICE_NUMBERS_EXHAUSTED);
 				if (err instanceof DocumentArchiveDamaged) {
 					Logger.error(`[DOCUMENTS] ${err.message}`);
@@ -132,6 +134,7 @@ export namespace Server {
 		});
 
 		app.onError((err) => {
+			if (err instanceof PasswordChecksBusy) return Utils.jsonError(ErrorCode.PASSWORD_CHECKS_BUSY);
 			if (err instanceof NumberingExhausted) return Utils.jsonError(ErrorCode.INVOICE_NUMBERS_EXHAUSTED);
 			if (err instanceof DocumentArchiveDamaged) {
 				Logger.error(`[DOCUMENTS] ${err.message}`);

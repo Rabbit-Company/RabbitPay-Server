@@ -4336,6 +4336,7 @@ export const en = {
 	"error.1388": "Your current IP address is not on the list. Add it first, otherwise you would lock yourself out.",
 	"error.1389": "This server cannot send email, so you could not get back in from a new IP address. Nothing was changed.",
 	"error.1390": "This link is wrong or has expired. Sign in again to get a new one.",
+	"error.1392": "Too many people are signing in right now. Please try again shortly.",
 	"error.1391": "This account does not limit sign-in to certain IP addresses.",
 	"account.data_title": "Your data",
 	"account.data_body":

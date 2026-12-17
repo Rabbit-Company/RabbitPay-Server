@@ -30,6 +30,7 @@ import {
 	sendAllowIpLink,
 	signInAllowedFrom,
 } from "../../allowed-ips";
+import { hashPassword, verifyPassword } from "../../passwords";
 import { canonicalClientIp, networkOfClient } from "../../ip-networks";
 import { emailChangeEmail, emailChangedEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
 import { isUiLanguage, type UiLanguage } from "../../../web/src/i18n/dictionary";
@@ -154,7 +155,7 @@ async function secondFactorChallenge(account: AccountRow) {
 	return { authenticator: TwoFactor.hasAuthenticator(account.two_factor_secret), webauthn };
 }
 
-const DUMMY_ARGON2_HASH = await Bun.password.hash(Utils.generateRandomText(128));
+const DUMMY_ARGON2_HASH = await hashPassword(Utils.generateRandomText(128));
 
 const credentialLimit = rateLimit({
 	windowMs: (Settings.security?.credential_rate_window || 900) * 1000,
@@ -192,7 +193,7 @@ Server.app.post("/api/v1/auth/register", credentialLimit, async (ctx) => {
 
 	if (await accountByEmail(Database, email)) return Utils.fail(ctx, ErrorCode.EMAIL_ALREADY_REGISTERED);
 
-	const password = await Bun.password.hash(data.password!);
+	const password = await hashPassword(data.password!);
 	const timestamp = Date.now();
 	const username = newAccountId();
 
@@ -247,7 +248,7 @@ Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 
 	const account = await accountByEmail<AccountRow>(Database, email);
 
-	const valid = await Bun.password.verify(data.password!, account?.password ?? DUMMY_ARGON2_HASH);
+	const valid = await verifyPassword(data.password!, account?.password ?? DUMMY_ARGON2_HASH);
 	const clientIp = Utils.clientIp(ctx);
 	if (account && !signInAllowedFrom(account, clientIp)) {
 		Logger.audit(`[AUTH] Login for "${email}" from ${clientIp} blocked by the IP allowlist, ${valid ? "correct" : "wrong"} password`);
@@ -364,7 +365,7 @@ Server.app.post("/api/v1/auth/email", Auth.required(), credentialLimit, async (c
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
 
-	const validPassword = await Bun.password.verify(data.password!, account.password);
+	const validPassword = await verifyPassword(data.password!, account.password);
 	if (!validPassword) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (email === normalizeEmail(account.email)) return Utils.fail(ctx, ErrorCode.EMAIL_UNCHANGED);
 	if (await accountByEmail(Database, email)) return Utils.fail(ctx, ErrorCode.EMAIL_ALREADY_REGISTERED);
@@ -460,14 +461,14 @@ Server.app.post("/api/v1/auth/password", Auth.required(), credentialLimit, async
 	const account = Auth.account(ctx);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
 	if (!Validate.password(data.new_password)) return Utils.fail(ctx, ErrorCode.PASSWORD_NOT_HASHED);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (data.new_password === data.password) return Utils.fail(ctx, ErrorCode.PASSWORD_UNCHANGED);
+	const password = await hashPassword(data.new_password!);
 	if (account.two_factor_secret !== null) {
 		if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 		if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
 	}
 
-	const password = await Bun.password.hash(data.new_password!);
 	const changed = await Database`
 		UPDATE accounts SET password = ${password}, updated = ${Date.now()} WHERE username = ${account.username} AND password = ${account.password}
 	`;
@@ -538,7 +539,7 @@ Server.app.post("/api/v1/auth/password/reset/confirm", credentialLimit, async (c
 
 	const key = await passwordResetCacheKey(data.token!);
 	const stored = await Cache.getString(key);
-	if (!stored || !(await Cache.deleteString(key))) return Utils.fail(ctx, ErrorCode.PASSWORD_LINK_EXPIRED);
+	if (!stored) return Utils.fail(ctx, ErrorCode.PASSWORD_LINK_EXPIRED);
 
 	const reset = JSON.parse(stored) as PasswordReset;
 	const [account] = (await Database`SELECT * FROM accounts WHERE username = ${reset.username}`) as AccountRow[];
@@ -546,7 +547,8 @@ Server.app.post("/api/v1/auth/password/reset/confirm", credentialLimit, async (c
 		return Utils.fail(ctx, ErrorCode.PASSWORD_LINK_EXPIRED);
 	}
 
-	const password = await Bun.password.hash(data.password!);
+	const password = await hashPassword(data.password!);
+	if (!(await Cache.deleteString(key))) return Utils.fail(ctx, ErrorCode.PASSWORD_LINK_EXPIRED);
 	const changed = await Database`
 		UPDATE accounts SET password = ${password}, updated = ${Date.now()} WHERE username = ${account.username} AND password = ${account.password}
 	`;
@@ -586,7 +588,7 @@ Server.app.put("/api/v1/auth/allowed-ips", Auth.required(), credentialLimit, asy
 	if (entries.length > 0 && !listContains(entries, Utils.clientIp(ctx))) return Utils.fail(ctx, ErrorCode.CURRENT_IP_NOT_ALLOWED);
 
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (account.two_factor_secret !== null) {
 		if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 		if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
@@ -669,7 +671,7 @@ Server.app.post("/api/v1/auth/two-factor/enable", Auth.required(), credentialLim
 	if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 	if (TwoFactor.hasAuthenticator(account.two_factor_secret)) return Utils.fail(ctx, ErrorCode.TWO_FACTOR_ALREADY_ENABLED);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 
 	const token = ctx.get("sessionToken")!;
 	const key = await setupCacheKey(token);
@@ -741,7 +743,7 @@ Server.app.delete("/api/v1/auth/two-factor/authenticator", Auth.required(), cred
 	if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 	if (!TwoFactor.hasAuthenticator(account.two_factor_secret)) return Utils.fail(ctx, ErrorCode.TWO_FACTOR_NOT_ENABLED);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
 
 	const keys = await TwoFactor.securityKeys(account.username);
@@ -789,7 +791,7 @@ Server.app.post("/api/v1/auth/two-factor/security-keys", Auth.required(), creden
 	const name = typeof data.name === "string" ? data.name.trim() : "";
 	if (name.length < 1 || name.length > 64) return Utils.fail(ctx, ErrorCode.INVALID_SECURITY_KEY_NAME);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if ((await TwoFactor.securityKeys(account.username)).length >= MAX_SECURITY_KEYS) return Utils.fail(ctx, ErrorCode.SECURITY_KEY_LIMIT);
 
 	const verified = await WebAuthn.verifyRegistration(data.credential, account.username);
@@ -850,7 +852,7 @@ Server.app.delete("/api/v1/auth/two-factor/security-keys/:key", Auth.required(),
 	const target = keys.find((key) => key.uuid === ctx.params["key"]);
 	if (!target) return Utils.fail(ctx, ErrorCode.SECURITY_KEY_NOT_FOUND);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (!(await verifyPassword(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
 
 	await Database`DELETE FROM account_security_keys WHERE uuid = ${target.uuid} AND account_username = ${account.username}`;
@@ -884,7 +886,7 @@ Server.app.delete("/api/v1/auth/two-factor", Auth.required(), credentialLimit, a
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
 	if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 
-	const validPassword = await Bun.password.verify(data.password!, account.password);
+	const validPassword = await verifyPassword(data.password!, account.password);
 	if (!validPassword) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
 

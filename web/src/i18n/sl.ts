@@ -4342,6 +4342,7 @@ export const sl: UiDictionary = {
 	"error.1388": "Vašega trenutnega naslova IP ni na seznamu. Najprej ga dodajte, sicer bi si onemogočili prijavo.",
 	"error.1389": "Ta strežnik ne more pošiljati e-pošte, zato se z novega naslova IP ne bi mogli več prijaviti. Nič ni bilo spremenjeno.",
 	"error.1390": "Ta povezava je napačna ali je potekla. Znova se prijavite, da dobite novo.",
+	"error.1392": "Trenutno se prijavlja preveč ljudi. Poskusite znova čez nekaj trenutkov.",
 	"error.1391": "Ta račun prijave ne omejuje na določene naslove IP.",
 	"account.data_title": "Vaši podatki",
 	"account.data_body":

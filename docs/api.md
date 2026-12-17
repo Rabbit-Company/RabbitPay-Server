@@ -38,7 +38,9 @@ password is rejected as malformed.
 | `POST`   | `/api/v1/auth/allowed-ips/approve`                | Allow an IP address with the emailed link.                  |
 
 Register and login are rate limited per client IP per endpoint (10 requests per
-15 minutes by default).
+15 minutes by default). Across all clients, 4 passwords are checked at a time and
+up to 100 requests wait for their turn. Beyond that, requests that check or set a
+password fail with `1392` and status 503.
 
 When registration needs an invite code, send it as `invite` in the register
 body. Someone invited to a project can send the invitation token as
