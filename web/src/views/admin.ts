@@ -999,6 +999,32 @@ export function adminAccountsView(): HTMLElement {
 								"Reset 2FA"
 							)
 						: null,
+					account.ip_allowlist_enabled
+						? el(
+								"button",
+								{
+									class: "button ghost small",
+									type: "button",
+									onClick: async () => {
+										const confirmed = await confirmDialog({
+											title: `Clear the IP allowlist of ${account.email}`,
+											body: "They can sign in from any IP address again. Only do this after you have confirmed who is asking. They can set up the list again from their account page.",
+											confirmLabel: "Clear IP allowlist",
+											destructive: true,
+										});
+										if (!confirmed) return;
+										try {
+											await AdminApi.clearAllowedIps(account.username);
+											toast("IP allowlist cleared", "success");
+											void list.refresh();
+										} catch (error) {
+											reportError(error);
+										}
+									},
+								},
+								"Clear IP allowlist"
+							)
+						: null,
 					el("button", { class: "button ghost small", type: "button", onClick: () => void exportAccountData(account.username) }, "Export data"),
 					el(
 						"button",

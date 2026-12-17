@@ -435,6 +435,15 @@ export function emailChangedEmail(language: UiLanguage, url: string, current: st
 	});
 }
 
+export function allowIpEmail(language: UiLanguage, url: string, ip: string): EmailContent {
+	return render(accountBrand(language), translate(language, "allowed_ips.mail_subject"), {
+		heading: translate(language, "allowed_ips.mail_heading"),
+		paragraphs: [translate(language, "allowed_ips.mail_body", { ip }), translate(language, "allowed_ips.mail_warning")],
+		button: { label: translate(language, "allowed_ips.mail_button"), url },
+		closing: [translate(language, "allowed_ips.mail_expiry")],
+	});
+}
+
 export function passwordResetEmail(language: UiLanguage, url: string): EmailContent {
 	return render(accountBrand(language), translate(language, "account.password_mail_subject"), {
 		heading: translate(language, "account.password_mail_heading"),

@@ -847,6 +847,14 @@ export const MIGRATIONS: Migration[] = [
 			]);
 		},
 	},
+	{
+		version: 69,
+		name: "account allowed ips",
+		up: async (sql, dialect) => {
+			const types = schemaTypes(dialect);
+			await run(sql, dialect, [`ALTER TABLE accounts ADD COLUMN allowed_ips ${types.text("allowed_ips")}`]);
+		},
+	},
 ];
 
 export class SchemaTooNew extends Error {

@@ -96,6 +96,48 @@ Do this when you have used several codes, or when you think someone else has see
 
 You stay signed in on this device. Every other device is signed out, and RabbitPay emails you that the password was changed. If you no longer know your password, see [Forgot your password](getting-started/create-account#forgot-your-password).
 
+## Allow sign-in only from certain IP addresses
+
+If you always work from places with a static IP address, such as your home and your office, you can block sign-in from everywhere else. Ask your internet provider if you are not sure whether your address is static.
+
+1. On **Account security**, find **Allowed IP addresses**.
+2. Press **Add my current IP**.
+
+   ![The Allowed IP addresses card with the button for your current IP address](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/add-current-ip.webp)
+
+3. To add another place, enter its **IP address or range** and press **Add**. A range such as 203.0.113.0/24 covers a whole network.
+
+   ![A range for the office, ready to add](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/add-ip-range.webp)
+
+4. Enter your **Password**, and a code from your app if two-factor authentication is on.
+5. Press **Save allowed IP addresses**.
+
+   ![Both addresses on the list, with the password and the code filled in](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/save-allowed-ips.webp)
+
+The list must include the IP address you are using now, so you cannot lock yourself out while saving. Devices that are already signed in stay signed in, and API keys keep working.
+
+![The allowlist is switched on and marks where you are now](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/allowed-ips-enabled.webp)
+
+To allow sign-in from anywhere again, remove every address and save the empty list.
+
+### Sign in from somewhere else
+
+1. Sign in with your email and password as always. RabbitPay blocks the sign-in and emails you a link.
+
+   ![The sign-in page says that a link was emailed](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/sign-in-blocked.webp)
+
+2. Open the link and press **Allow for 24 hours**, or **Always allow** if you will use this connection again. You can open it on another device, such as your phone.
+
+   ![Choosing how long the new IP address is allowed](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/allow-ip.webp)
+
+3. Go back to the device you were signing in on and sign in again.
+
+   ![The temporary address on the list, with the time it expires](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/temporary-ip.webp)
+
+> **Important:** The email is only sent when someone enters the right password. If it was not you, do not open the link and [change your password](getting-started/secure-your-account#change-your-password) right away.
+
+If you cannot open your email, the administrator of the server can clear the list for you.
+
 ## Download your data
 
 Under **Your data**, **Download my data** saves a copy of the personal data kept about your account: your profile, security settings, accepted terms, project memberships and activity logs. Invoices and other business records are exported from each project instead.

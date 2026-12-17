@@ -8,6 +8,7 @@
 		"start": "bun run server/index.ts",
 		"watch": "bun --watch server/index.ts",
 		"test": "bun test --isolate",
+		"accounts:clear-ips": "bun run server/account-cli.ts clear-ips",
 		"backup:decrypt": "bun run server/storage-cli.ts decrypt-backup",
 		"documents:encrypt": "bun run server/storage-cli.ts encrypt-documents",
 		"logs:export": "bun run server/storage-cli.ts export-access-logs",

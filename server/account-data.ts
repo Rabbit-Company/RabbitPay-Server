@@ -1,6 +1,7 @@
 import Database from "./database/database";
 import { releaseProjectDomain } from "./store/domains";
 import TwoFactor from "./two-factor";
+import { allowedIps } from "./allowed-ips";
 import type { AccountRow } from "./database/models";
 
 export interface ProjectReference {
@@ -96,6 +97,7 @@ export async function exportAccount(account: AccountRow) {
 				authenticator_app: TwoFactor.hasAuthenticator(account.two_factor_secret),
 				security_keys: keys.map((key) => ({ name: key.name, created: iso(key.created), last_used: iso(key.last_used) })),
 			},
+			allowed_ips: allowedIps(account).map((entry) => ({ network: entry.network, expires: iso(entry.expires) })),
 		},
 		legal_acceptances: (acceptances as { kind: string; version: number; accepted: number; ip_address: string | null; user_agent: string | null }[]).map(
 			(row) => ({ document: row.kind, version: Number(row.version), accepted: iso(row.accepted), ip_address: row.ip_address, user_agent: row.user_agent })

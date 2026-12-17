@@ -3,8 +3,9 @@ import { el, field, input } from "../dom";
 import { navigate, onLeave } from "../router";
 import { reportError, toast } from "../ui";
 import { authBrand, authFooter, authPage, passwordField } from "../auth-page";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
 import { formatDate } from "../money";
+import { checkYourEmailCard } from "./allowed-ips";
 import { checkPendingTerms, legalInfo, legalLinks, requiresTerms, resetLegalInfo } from "./legal";
 import { getSecurityKey, securityKeyCancelled, securityKeysSupported, type SecurityKeyRequestOptions } from "../webauthn";
 import { TURNSTILE_ACTIONS, TurnstileError, TurnstileWidget } from "../turnstile";
@@ -104,7 +105,7 @@ export async function loginView(): Promise<HTMLElement> {
 		const signIn = async (factor?: SecondFactor) => {
 			const token = await captcha?.token();
 			try {
-				const session = await Api.login(email.value.trim(), password.value, factor, token);
+				const session = await Api.login(email.value.trim(), password.value, language(), factor, token);
 				captcha?.destroy();
 				storeSession(session.token, session);
 				navigate(next);
@@ -184,6 +185,9 @@ export async function loginView(): Promise<HTMLElement> {
 					} catch (error) {
 						if (error instanceof TurnstileError) {
 							toast(error.message, "error");
+						} else if (error instanceof ApiError && error.code === 1384) {
+							activeWidget?.destroy();
+							slot.replaceChildren(checkYourEmailCard(email.value.trim(), () => slot.replaceChildren(render())));
 						} else if (error instanceof ApiError && error.code === 1235) {
 							resetLegalInfo();
 							legal = await currentLegal();

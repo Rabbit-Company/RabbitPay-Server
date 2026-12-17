@@ -8,7 +8,9 @@ import { formatDate } from "../money";
 import { modal, reportError, toast } from "../ui";
 import { legalInfo } from "./legal";
 import { accountTabs } from "./account-tabs";
-import { createSecurityKey, getSecurityKey, securityKeyCancelled, securityKeysSupported } from "../webauthn";
+import { factorField, reportFailure } from "./account-factor";
+import { allowedIpsPanel } from "./allowed-ips";
+import { createSecurityKey, getSecurityKey, securityKeysSupported } from "../webauthn";
 import { optionalTurnstile, TURNSTILE_ACTIONS, TurnstileError } from "../turnstile";
 
 type Reload = (recoveryCodes?: string[] | null) => Promise<void>;
@@ -20,27 +22,6 @@ async function copyText(value: string) {
 	} catch {
 		toast(t("ui.copy_failed"), "error");
 	}
-}
-
-function reportFailure(error: unknown) {
-	if (securityKeyCancelled(error)) toast(t("security_key.cancelled"), "info");
-	else reportError(error);
-}
-
-function factorField(account: Account) {
-	const withKey = account.security_keys.length > 0 && securityKeysSupported();
-	const code = input("text", { autocomplete: "one-time-code", required: !withKey });
-	code.maxLength = 11;
-	const label = account.authenticator_enabled ? t("account.code_or_recovery") : t("account.recovery_code");
-
-	return {
-		element: field(label, code, withKey ? t("account.factor_key_hint") : undefined),
-		async value(): Promise<SecondFactor> {
-			const value = code.value.trim();
-			if (value || !withKey) return { code: value };
-			return { credential: await getSecurityKey(await Api.securityKeyChallenge()) };
-		},
-	};
 }
 
 function emailPanel(account: Account): HTMLElement {
@@ -570,9 +551,10 @@ function dataPanel(contact: string | null): HTMLElement {
 }
 
 export async function accountView(): Promise<HTMLElement> {
-	const [initial, legal] = await Promise.all([Api.me(), legalInfo().catch(() => null)]);
+	const [initial, legal, allowlist] = await Promise.all([Api.me(), legalInfo().catch(() => null), Api.allowedIps()]);
 	const contact = legal?.operator?.email ?? null;
 	const content = el("div", { class: "stack account-security" });
+	let currentAllowlist = allowlist;
 	const intro = el("p", { class: "muted" });
 
 	const show = (account: Account, recoveryCodes: string[] | null) => {
@@ -586,13 +568,16 @@ export async function accountView(): Promise<HTMLElement> {
 			authenticatorPanel(account, reload),
 			account.two_factor_enabled ? recoveryCodesPanel(account, reload) : "",
 			account.two_factor_enabled ? disablePanel(account, reload) : "",
+			allowedIpsPanel(account, currentAllowlist, reload),
 			dataPanel(contact)
 		);
 	};
 
 	const reload: Reload = async (recoveryCodes = null) => {
 		try {
-			show(await Api.me(), recoveryCodes);
+			const [account, refreshedAllowlist] = await Promise.all([Api.me(), Api.allowedIps()]);
+			currentAllowlist = refreshedAllowlist;
+			show(account, recoveryCodes);
 		} catch (error) {
 			reportError(error);
 		}

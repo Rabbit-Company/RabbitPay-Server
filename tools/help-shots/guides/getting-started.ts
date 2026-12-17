@@ -1,7 +1,12 @@
+import { Database } from "bun:sqlite";
 import { ACCOUNT_MENU, currentCode, fillSignIn, projectPath, signOut } from "../actions";
 import type { Session } from "../demo";
 import type { Guide } from "../run";
 import type { Studio } from "../studio";
+
+const HOME_IP = "203.0.113.7";
+const OFFICE_RANGE = "198.51.100.0/24";
+const HOTEL_IP = "192.0.2.55";
 
 async function createAccount(studio: Studio, session: Session) {
 	const { browser } = studio;
@@ -54,6 +59,7 @@ async function secureAccount(studio: Studio, session: Session) {
 	const page = "secure-your-account";
 	const password = `field:${studio.t("login.password")}`;
 
+	await studio.visitFrom(HOME_IP);
 	await browser.click(ACCOUNT_MENU);
 	await studio.shot(page, "open-account-security", { mark: `menu:${studio.t("account.title")}` });
 	await studio.open("/account");
@@ -100,6 +106,59 @@ async function secureAccount(studio: Studio, session: Session) {
 	await studio.shot(page, "security-key-added", { target: keys });
 	await studio.shot(page, "change-password", { target: `card:${studio.t("account.password_title")}` });
 	await studio.shot(page, "account-security", { full: true });
+}
+
+function forgetAllowedIps(studio: Studio, email: string) {
+	const database = new Database(studio.database);
+	database.run("PRAGMA busy_timeout = 5000");
+	database.run("UPDATE accounts SET allowed_ips = NULL WHERE email = ?", [email]);
+	database.close();
+}
+
+async function allowKnownIps(studio: Studio, session: Session) {
+	const { browser } = studio;
+	const { owner } = session.demo;
+	const page = "secure-your-account";
+	const card = `card:${studio.t("allowed_ips.title")}`;
+	const address = `${card} >> field:${studio.t("allowed_ips.add_label")}`;
+	const addCurrent = `button:${studio.t("allowed_ips.add_current", { network: HOME_IP })}`;
+
+	await studio.visitFrom(HOME_IP);
+	await studio.open("/account", 1200);
+	await studio.shot(page, "add-current-ip", { target: card, mark: addCurrent });
+	await browser.click(addCurrent);
+	await browser.fill(address, OFFICE_RANGE);
+	await browser.blur();
+	await studio.shot(page, "add-ip-range", { target: card, mark: `${card} >> button:${studio.t("allowed_ips.add")}` });
+	await browser.click(`${card} >> button:${studio.t("allowed_ips.add")}`);
+	await browser.fill(`${card} >> field:${studio.t("login.password")}`, owner.password);
+	await browser.fill(`${card} >> field:${studio.t("account.code_or_recovery")}`, await currentCode(session));
+	await browser.blur();
+	await studio.shot(page, "save-allowed-ips", { target: card, mark: `button:${studio.t("allowed_ips.save")}` });
+	await browser.click(`button:${studio.t("allowed_ips.save")}`, 1500);
+	await browser.waitFor(`${card} >> text:${studio.t("account.enabled_status")}`);
+	await studio.shot(page, "allowed-ips-enabled", { target: card });
+
+	await signOut(studio);
+	await studio.visitFrom(HOTEL_IP);
+	await fillSignIn(studio, session);
+	await browser.click(".auth-card button[type=submit]", 1500);
+	await browser.waitFor(`text:${studio.t("allowed_ips.sent_title")}`);
+	await studio.shot(page, "sign-in-blocked", { target: ".auth-card" });
+
+	await studio.open(`${studio.linkFromEmail("/account/allow-ip")}&ip=${HOTEL_IP}`, 1000);
+	await studio.shot(page, "allow-ip", { target: ".auth-card", mark: `button:${studio.t("allowed_ips.approve_day")}` });
+	await browser.click(`button:${studio.t("allowed_ips.approve_day")}`, 1200);
+	await browser.waitFor(`text:${studio.t("allowed_ips.approved_title")}`);
+
+	await fillSignIn(studio, session);
+	await browser.click(".auth-card button[type=submit]", 2500);
+	await browser.waitFor(".app-header");
+	await studio.open("/account", 1200);
+	await studio.shot(page, "temporary-ip", { target: card });
+
+	forgetAllowedIps(studio, owner.email);
+	await studio.visitFrom(null);
 }
 
 async function createProject(studio: Studio, session: Session) {
@@ -333,6 +392,7 @@ export const gettingStarted: Guide = {
 	steps: [
 		["create-account", createAccount],
 		["secure-your-account", secureAccount],
+		["allowed-ips", allowKnownIps],
 		["create-project", createProject],
 		["find-your-way", findYourWay],
 		["company-details", companyDetails],

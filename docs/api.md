@@ -33,6 +33,9 @@ password is rejected as malformed.
 | `DELETE` | `/api/v1/auth/two-factor/security-keys/:key`      | Remove a security key.                                      |
 | `POST`   | `/api/v1/auth/two-factor/recovery-codes`          | Replace the recovery codes.                                 |
 | `DELETE` | `/api/v1/auth/two-factor`                         | Turn off two-factor authentication.                         |
+| `GET`    | `/api/v1/auth/allowed-ips`                        | The IP allowlist and the caller's current IP address.       |
+| `PUT`    | `/api/v1/auth/allowed-ips`                        | Replace the IP allowlist. An empty list turns it off.       |
+| `POST`   | `/api/v1/auth/allowed-ips/approve`                | Allow an IP address with the emailed link.                  |
 
 Register and login are rate limited per client IP per endpoint (10 requests per
 15 minutes by default).
@@ -54,6 +57,23 @@ Send the next login with either `code` (an authenticator or recovery code) or
 codes or turning two-factor authentication off needs the password and a second
 factor. WebAuthn uses the host of the Public URL setting as its relying party, so
 open RabbitPay at that address over HTTPS.
+
+An account can limit sign-in to certain IP addresses.
+`PUT /api/v1/auth/allowed-ips` takes `allowed`, a list of up to 50 IPv4 or IPv6
+addresses and CIDR ranges, with the `password` and, when two-factor
+authentication is on, `code` or `credential`. Temporary entries are dropped
+unless their network is repeated in `keep_temporary`. A list that does not cover
+the caller's current IP address is refused with `1388`, and the list cannot be
+turned on while the server cannot send email (`1389`). The list only applies to
+new sign-ins, not to open sessions or API keys.
+
+A login with the right password from any other IP address fails before the second
+factor is asked for. `1384` means a link was emailed, `1386` that five links were
+already sent within an hour and `1385` that no link could be sent. The link works
+once for an hour. `POST /api/v1/auth/allowed-ips/approve` takes its `token` and
+`permanent`. Without `permanent: true` the address is allowed for 24 hours. For
+IPv6 the whole /64 network is allowed. Login takes an optional `language` (`en`
+or `sl`) for this email.
 
 Registration needs `accept_terms: true` and `legal_versions` once an
 administrator has published Terms of Service. `GET /api/v1/legal` returns the

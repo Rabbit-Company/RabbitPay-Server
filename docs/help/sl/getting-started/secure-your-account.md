@@ -96,6 +96,48 @@ To naredite, ko ste porabili več kod ali ko sumite, da jih je videl kdo drug.
 
 Na tej napravi ostanete prijavljeni. Vse druge naprave so odjavljene, RabbitPay pa vam po e-pošti sporoči, da je bilo geslo spremenjeno. Če gesla ne poznate več, glejte [Ste pozabili geslo](getting-started/create-account#ste-pozabili-geslo).
 
+## Dovolite prijavo samo z določenih naslovov IP
+
+Če vedno delate s krajev s statičnim naslovom IP, na primer od doma in iz pisarne, lahko prijavo od drugod preprečite. Če ne veste, ali je vaš naslov statičen, vprašajte svojega ponudnika interneta.
+
+1. Na strani **Varnost računa** poiščite **Dovoljeni naslovi IP**.
+2. Pritisnite **Dodaj moj trenutni IP**.
+
+   ![Kartica Dovoljeni naslovi IP z gumbom za vaš trenutni naslov IP](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/add-current-ip.webp)
+
+3. Za dodaten kraj vpišite **Naslov IP ali obseg** in pritisnite **Dodaj**. Obseg, na primer 203.0.113.0/24, zajame celotno omrežje.
+
+   ![Obseg za pisarno, pripravljen za dodajanje](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/add-ip-range.webp)
+
+4. Vpišite svoje **Geslo** in kodo iz aplikacije, če je vklopljeno dvofaktorsko preverjanje pristnosti.
+5. Pritisnite **Shrani dovoljene naslove IP**.
+
+   ![Oba naslova na seznamu ter vpisana geslo in koda](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/save-allowed-ips.webp)
+
+Na seznamu mora biti naslov IP, ki ga uporabljate zdaj, zato si ob shranjevanju ne morete onemogočiti prijave. Že prijavljene naprave ostanejo prijavljene, ključi API pa delujejo naprej.
+
+![Seznam je vklopljen in označuje, kje ste zdaj](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/allowed-ips-enabled.webp)
+
+Če želite prijavo spet dovoliti od koder koli, odstranite vse naslove in shranite prazen seznam.
+
+### Prijava od drugod
+
+1. Prijavite se z e-pošto in geslom kot vedno. RabbitPay prijavo zavrne in vam po e-pošti pošlje povezavo.
+
+   ![Stran za prijavo sporoči, da je bila povezava poslana po e-pošti](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/sign-in-blocked.webp)
+
+2. Odprite povezavo in pritisnite **Dovoli za 24 ur** ali **Vedno dovoli**, če boste to povezavo z internetom še uporabljali. Odprete jo lahko tudi na drugi napravi, na primer na telefonu.
+
+   ![Izbira, kako dolgo je novi naslov IP dovoljen](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/allow-ip.webp)
+
+3. Vrnite se na napravo, na kateri ste se prijavljali, in se znova prijavite.
+
+   ![Začasni naslov na seznamu s časom, do katerega velja](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/temporary-ip.webp)
+
+> **Pomembno:** E-pošto pošljemo samo, če je nekdo vpisal pravilno geslo. Če to niste bili vi, povezave ne odpirajte in takoj [spremenite geslo](getting-started/secure-your-account#spremenite-geslo).
+
+Če e-pošte ne morete odpreti, lahko seznam počisti skrbnik strežnika.
+
 ## Prenesite svoje podatke
 
 Pod **Vaši podatki** gumb **Prenesi moje podatke** shrani kopijo osebnih podatkov, ki jih hranimo o vašem računu: profil, varnostne nastavitve, sprejete pogoje, članstva v projektih in dnevnike dejavnosti. Račune in druge poslovne evidence izvozite v posameznem projektu.

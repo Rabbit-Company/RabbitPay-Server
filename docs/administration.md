@@ -204,8 +204,21 @@ uses two-factor authentication. An administrator can:
   security key. This removes the authenticator app, all security keys and the
   recovery codes, so they can sign in with only their password and set it up
   again. Confirm who is asking before doing this.
+- clear the IP allowlist of someone who is locked out and cannot open the link
+  that is emailed to them. Confirm who is asking before doing this,
 - export an account's personal data as JSON, to answer an access request,
 - delete an account.
+
+If the only administrator is locked out by their own IP allowlist and email does
+not work, clear it on the server with the same environment as the server itself:
+
+```bash
+bun run accounts:clear-ips admin@example.com
+```
+
+The allowlist compares the address from the Client IP source setting. If that
+setting does not match your proxy, every visitor can appear to have the same IP
+address and the allowlist does not protect anything.
 
 Deleting an account removes its sign-in, email address, two-factor settings,
 security keys, accepted terms and access logs, and clears the IP addresses and
@@ -268,6 +281,7 @@ All of these need an administrator session.
 | `GET`    | `/api/v1/admin/accounts`                           | List accounts.                                                |
 | `PATCH`  | `/api/v1/admin/accounts/:username`                 | Change administrator status or suspension.                    |
 | `DELETE` | `/api/v1/admin/accounts/:username/two-factor`      | Reset two-factor authentication.                              |
+| `DELETE` | `/api/v1/admin/accounts/:username/allowed-ips`     | Clear the IP allowlist.                                       |
 | `GET`    | `/api/v1/admin/accounts/:username/export`          | Download the account's personal data.                         |
 | `GET`    | `/api/v1/admin/accounts/:username/deletion`        | What deleting the account would do.                           |
 | `DELETE` | `/api/v1/admin/accounts/:username`                 | Delete the account (`confirm` = its email).                   |

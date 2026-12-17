@@ -59,6 +59,11 @@ export class Studio {
 		throw new Error(`No email with a ${path} link has arrived`);
 	}
 
+	async visitFrom(ip: string | null) {
+		await this.browser.send("Network.enable");
+		await this.browser.send("Network.setExtraHTTPHeaders", { headers: ip === null ? {} : { "x-forwarded-for": ip } });
+	}
+
 	t(key: UiKey, params?: Record<string, string | number>): string {
 		return translate(this.language, key, params);
 	}

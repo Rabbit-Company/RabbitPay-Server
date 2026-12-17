@@ -515,6 +515,18 @@ export interface Account {
 	accessed: number;
 }
 
+export interface AllowedIp {
+	network: string;
+	expires: number | null;
+}
+
+export interface IpAllowlist {
+	current_ip: string | null;
+	current_network: string | null;
+	available: boolean;
+	allowed: AllowedIp[];
+}
+
 export interface NotificationChannelPreference {
 	enabled: boolean;
 	default: boolean;
@@ -1835,6 +1847,7 @@ export interface AdminAccount {
 	status: string;
 	admin: boolean;
 	two_factor_enabled: boolean;
+	ip_allowlist_enabled: boolean;
 	projects: number;
 	created: number;
 	accessed: number;
@@ -3099,10 +3112,11 @@ export const Api = {
 		return request<{ username: string; email: string }>("POST", "/auth/register", { email, password: hashPassword(password), ...access });
 	},
 
-	login(email: string, password: string, factor?: SecondFactor, turnstileToken?: string) {
+	login(email: string, password: string, language: string, factor?: SecondFactor, turnstileToken?: string) {
 		return request<{ token: string; username: string; email: string; admin: boolean; expires_in: number }>("POST", "/auth/login", {
 			email,
 			password: hashPassword(password),
+			language,
 			turnstile_token: turnstileToken,
 			...factor,
 		});
@@ -3134,6 +3148,23 @@ export const Api = {
 
 	confirmEmail(token: string) {
 		return request<{ email: string }>("POST", "/auth/email/confirm", { token });
+	},
+
+	allowedIps() {
+		return request<IpAllowlist>("GET", "/auth/allowed-ips");
+	},
+
+	saveAllowedIps(allowed: string[], keepTemporary: string[], password: string, factor?: SecondFactor) {
+		return request<{ allowed: AllowedIp[] }>("PUT", "/auth/allowed-ips", {
+			allowed,
+			keep_temporary: keepTemporary,
+			password: hashPassword(password),
+			...factor,
+		});
+	},
+
+	approveIp(token: string, permanent: boolean) {
+		return request<{ email: string; network: string; permanent: boolean }>("POST", "/auth/allowed-ips/approve", { token, permanent });
 	},
 
 	setupTwoFactor() {
@@ -4634,6 +4665,10 @@ export const AdminApi = {
 
 	resetTwoFactor(username: string) {
 		return request<AdminAccount>("DELETE", `/admin/accounts/${encodeURIComponent(username)}/two-factor`);
+	},
+
+	clearAllowedIps(username: string) {
+		return request<AdminAccount>("DELETE", `/admin/accounts/${encodeURIComponent(username)}/allowed-ips`);
 	},
 
 	invites(options: { search?: string; limit?: number; offset?: number } = {}) {

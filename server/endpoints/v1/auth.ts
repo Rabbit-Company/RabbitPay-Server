@@ -19,6 +19,18 @@ import { accountByEmail, newAccountId, normalizeEmail } from "../../accounts";
 import { verifyTurnstile } from "../../turnstile";
 import { TURNSTILE_ACTIONS } from "../../turnstile-actions";
 import { isEnabled, sendEmail } from "../../email/mailer";
+import {
+	allowedIps,
+	allowlistEnabled,
+	approveLinkedIp,
+	listContains,
+	requestedAllowlist,
+	saveAllowlist,
+	sendAllowIpLink,
+	signInAllowedFrom,
+	type LinkResult,
+} from "../../allowed-ips";
+import { canonicalClientIp, networkOfClient } from "../../ip-networks";
 import { emailChangeEmail, emailChangedEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
 import { isUiLanguage, type UiLanguage } from "../../../web/src/i18n/dictionary";
 import type { AccountRow } from "../../database/models";
@@ -43,6 +55,7 @@ interface LoginBody extends SecondFactorBody {
 	email?: string;
 	password?: string;
 	turnstile_token?: unknown;
+	language?: string;
 }
 
 interface PasswordAndSecondFactorBody extends SecondFactorBody {
@@ -57,6 +70,11 @@ interface EmailChangeBody extends PasswordAndSecondFactorBody {
 interface PasswordChangeBody extends PasswordAndSecondFactorBody {
 	new_password?: string;
 	language?: string;
+}
+
+interface AllowedIpsBody extends PasswordAndSecondFactorBody {
+	allowed?: unknown;
+	keep_temporary?: unknown;
 }
 
 interface PasswordReset {
@@ -81,6 +99,12 @@ interface SecurityKeyBody {
 const TWO_FACTOR_SETUP_TTL = 10 * 60;
 const EMAIL_CHANGE_TTL = 60 * 60;
 const PASSWORD_RESET_TTL = 60 * 60;
+
+const BLOCKED_SIGN_IN_ERRORS: Record<LinkResult, ErrorCode> = {
+	sent: ErrorCode.SIGN_IN_IP_LINK_SENT,
+	limited: ErrorCode.SIGN_IN_IP_LINK_LIMIT,
+	unavailable: ErrorCode.SIGN_IN_IP_BLOCKED,
+};
 
 async function passwordResetCacheKey(token: string): Promise<string> {
 	return `password_reset_${await Utils.generateHash(token, "sha256")}`;
@@ -227,6 +251,11 @@ Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 	}
 
 	if (account.status !== "active") return Utils.fail(ctx, ErrorCode.ACCOUNT_SUSPENDED);
+	if (!signInAllowedFrom(account, Utils.clientIp(ctx))) {
+		const link = await sendAllowIpLink(account, Utils.clientIp(ctx), isUiLanguage(data.language) ? data.language : "en");
+		Logger.audit(`[AUTH] Login blocked by the IP allowlist: ${account.username} from ${Utils.clientIp(ctx)}, approval link ${link}`);
+		return Utils.fail(ctx, BLOCKED_SIGN_IN_ERRORS[link]);
+	}
 	if (account.two_factor_secret !== null) {
 		if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 		if (data.code === undefined && data.credential === undefined) {
@@ -526,6 +555,76 @@ Server.app.post("/api/v1/auth/password/reset/confirm", credentialLimit, async (c
 	await tellAboutPasswordChange(account.email, reset.language);
 
 	return Utils.ok(ctx, { email: account.email });
+});
+
+Server.app.get("/api/v1/auth/allowed-ips", Auth.required(), async (ctx) => {
+	return Utils.ok(ctx, {
+		current_ip: canonicalClientIp(Utils.clientIp(ctx)),
+		current_network: networkOfClient(Utils.clientIp(ctx)),
+		available: isEnabled(),
+		allowed: allowedIps(Auth.account(ctx)),
+	});
+});
+
+Server.app.put("/api/v1/auth/allowed-ips", Auth.required(), credentialLimit, async (ctx) => {
+	let data: AllowedIpsBody;
+	try {
+		data = await ctx.body<AllowedIpsBody>();
+	} catch {
+		return Utils.fail(ctx, ErrorCode.REQUIRED_DATA_MISSING);
+	}
+
+	const account = Auth.account(ctx);
+	const entries = requestedAllowlist(account, data?.allowed, data?.keep_temporary);
+	if (entries === null) return Utils.fail(ctx, ErrorCode.ALLOWED_IPS_INVALID);
+	if (entries.length > 0 && !allowlistEnabled(account) && !isEnabled()) return Utils.fail(ctx, ErrorCode.ALLOWED_IPS_NEED_EMAIL);
+	if (entries.length > 0 && !listContains(entries, Utils.clientIp(ctx))) return Utils.fail(ctx, ErrorCode.CURRENT_IP_NOT_ALLOWED);
+
+	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
+	if (!(await Bun.password.verify(data.password!, account.password))) return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
+	if (account.two_factor_secret !== null) {
+		if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
+		if (!(await verifySecondFactor(account, data, "confirm"))) return Utils.fail(ctx, secondFactorError(data));
+	}
+
+	await saveAllowlist(account.username, entries);
+	await Audit.record(ctx, {
+		action: "account.allowed_ips_changed",
+		entityType: "account",
+		entityId: account.username,
+		oldValue: { allowed_ips: allowedIps(account) },
+		newValue: { allowed_ips: entries },
+	});
+	Logger.audit(`[AUTH] IP allowlist changed: ${account.username} now has ${entries.length} entries`);
+
+	return Utils.ok(ctx, { allowed: entries });
+});
+
+Server.app.post("/api/v1/auth/allowed-ips/approve", credentialLimit, async (ctx) => {
+	ctx.header("Cache-Control", "no-store");
+	let data: { token?: string; permanent?: unknown };
+	try {
+		data = await ctx.body();
+	} catch {
+		return Utils.fail(ctx, ErrorCode.REQUIRED_DATA_MISSING);
+	}
+	if (!Validate.token(data?.token)) return Utils.fail(ctx, ErrorCode.ALLOW_IP_LINK_EXPIRED);
+
+	const permanent = data.permanent === true;
+	const approval = await approveLinkedIp(data.token!, permanent);
+	if (approval === null) return Utils.fail(ctx, ErrorCode.ALLOW_IP_LINK_EXPIRED);
+
+	const { account, network } = approval;
+	ctx.set("account", account);
+	await Audit.record(ctx, {
+		action: "account.allowed_ip_approved",
+		entityType: "account",
+		entityId: account.username,
+		newValue: { network, permanent },
+	});
+	Logger.audit(`[AUTH] IP approved by email: ${network} for ${account.username}${permanent ? "" : " for 24 hours"}`);
+
+	return Utils.ok(ctx, { email: account.email, network, permanent });
 });
 
 Server.app.get("/api/v1/auth/export", Auth.required(), exportLimit, async (ctx) => {

@@ -6,6 +6,7 @@ export interface AccountRow {
 	email: string;
 	password: string;
 	two_factor_secret: string | null;
+	allowed_ips: string | null;
 	status: "active" | "suspended" | "deleted";
 	admin: number;
 	chat_status: "away" | "dnd" | null;

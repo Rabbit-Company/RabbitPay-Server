@@ -10,6 +10,7 @@ import { normalizeEmail, okWithNames } from "../../accounts";
 import Validate from "../../validate";
 import Vault from "../../crypto/vault";
 import TwoFactor from "../../two-factor";
+import { allowedIps, allowlistEnabled, saveAllowlist } from "../../allowed-ips";
 import { deleteAccount, deletionPlan, exportAccount, exportResponse } from "../../account-data";
 import { isLicenseIssuer } from "../../license-signing";
 import { normalizeServerId, serverId } from "../../server-identity";
@@ -208,6 +209,7 @@ function presentAccount(account: AccountRow & { projects?: number }) {
 		status: account.status,
 		admin: Number(account.admin) === 1,
 		two_factor_enabled: account.two_factor_secret !== null,
+		ip_allowlist_enabled: allowlistEnabled(account),
 		projects: Number(account.projects ?? 0),
 		created: account.created,
 		accessed: account.accessed,
@@ -866,6 +868,23 @@ Server.app.delete("/api/v1/admin/accounts/:username/two-factor", ...guard, async
 
 	const [updated] = (await Database`SELECT * FROM accounts WHERE username = ${username}`) as AccountRow[];
 	return await okWithNames(ctx, presentAccount(updated));
+});
+
+Server.app.delete("/api/v1/admin/accounts/:username/allowed-ips", ...guard, async (ctx) => {
+	const account = await targetAccount(ctx);
+	if (typeof account === "number") return Utils.fail(ctx, account);
+	if (!allowlistEnabled(account)) return Utils.fail(ctx, ErrorCode.ALLOWED_IPS_NOT_ENABLED);
+
+	await saveAllowlist(account.username, []);
+	await Audit.record(ctx, {
+		action: "account.allowed_ips_cleared",
+		entityType: "account",
+		entityId: account.username,
+		oldValue: { allowed_ips: allowedIps(account) },
+	});
+	Logger.audit(`[ADMIN] ${Auth.account(ctx).username} cleared the IP allowlist of ${account.username}`);
+
+	return await okWithNames(ctx, presentAccount({ ...account, allowed_ips: null }));
 });
 
 async function targetAccount(ctx: Context<any, any>, allowSelf = false): Promise<AccountRow | ErrorCode> {

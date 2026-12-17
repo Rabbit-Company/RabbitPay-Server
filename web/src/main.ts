@@ -40,6 +40,7 @@ import { creditNotePrintView, printView } from "./views/print";
 import { licenseView } from "./views/license";
 import { adminAccountsView, adminInvitesView, adminLegalView, adminLicensesView, adminOverviewView, adminProjectsView, adminSettingsView } from "./views/admin";
 import { handleShortcutRender, installKeyboardShortcuts, showShortcutModal } from "./keyboard";
+import { approveIpView } from "./views/allowed-ips";
 import { accountView, choosePasswordView, confirmEmailView, requestPasswordView } from "./views/account";
 import { notificationsView } from "./views/notifications";
 import { forgetNotifications, releaseDevice, watchNotifications } from "./notifications";
@@ -149,6 +150,7 @@ function isStandalone(): boolean {
 		path.startsWith("/customer/") ||
 		isPayment(path) ||
 		path === "/account/email" ||
+		path === "/account/allow-ip" ||
 		path === "/account/password" ||
 		path === "/account/password/reset" ||
 		path === "/legal" ||
@@ -298,6 +300,7 @@ for (const option of UI_LANGUAGES) {
 }
 define("/account", () => accountView());
 define("/account/notifications", () => notificationsView());
+define("/account/allow-ip", () => approveIpView(), false);
 define("/account/email", () => confirmEmailView(), false);
 define("/account/password", () => choosePasswordView(), false);
 define("/account/password/reset", () => requestPasswordView(), false);

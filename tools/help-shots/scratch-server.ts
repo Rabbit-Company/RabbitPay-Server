@@ -74,6 +74,7 @@ export async function startScratchServer(work: string, port: number, services: S
 	const values: Record<string, unknown> = {
 		"server.port": port,
 		"server.public_url": base,
+		"server.proxy": "development",
 		"security.credential_rate_limit": 10000,
 		"security.session_ttl": 86400,
 		"email.enabled": true,
