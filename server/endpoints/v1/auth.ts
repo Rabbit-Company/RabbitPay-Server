@@ -23,12 +23,12 @@ import {
 	allowedIps,
 	allowlistEnabled,
 	approveLinkedIp,
+	canEmailAllowIpLink,
 	listContains,
 	requestedAllowlist,
 	saveAllowlist,
 	sendAllowIpLink,
 	signInAllowedFrom,
-	type LinkResult,
 } from "../../allowed-ips";
 import { canonicalClientIp, networkOfClient } from "../../ip-networks";
 import { emailChangeEmail, emailChangedEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
@@ -99,12 +99,6 @@ interface SecurityKeyBody {
 const TWO_FACTOR_SETUP_TTL = 10 * 60;
 const EMAIL_CHANGE_TTL = 60 * 60;
 const PASSWORD_RESET_TTL = 60 * 60;
-
-const BLOCKED_SIGN_IN_ERRORS: Record<LinkResult, ErrorCode> = {
-	sent: ErrorCode.SIGN_IN_IP_LINK_SENT,
-	limited: ErrorCode.SIGN_IN_IP_LINK_LIMIT,
-	unavailable: ErrorCode.SIGN_IN_IP_BLOCKED,
-};
 
 async function passwordResetCacheKey(token: string): Promise<string> {
 	return `password_reset_${await Utils.generateHash(token, "sha256")}`;
@@ -228,6 +222,15 @@ Server.app.post("/api/v1/auth/register", credentialLimit, async (ctx) => {
 	return Utils.ok(ctx, { username, email, created: timestamp }, 201);
 });
 
+async function emailAllowIpLink(account: AccountRow, clientIp: string, language: UiLanguage) {
+	try {
+		const result = await sendAllowIpLink(account, clientIp, language);
+		Logger.audit(`[AUTH] Approval link for ${clientIp}, requested by ${account.username}: ${result}`);
+	} catch (err) {
+		Logger.error(`[AUTH] Could not prepare an approval link for ${account.username}: ${err}`);
+	}
+}
+
 Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 	let data: LoginBody;
 	try {
@@ -245,17 +248,19 @@ Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 	const account = await accountByEmail<AccountRow>(Database, email);
 
 	const valid = await Bun.password.verify(data.password!, account?.password ?? DUMMY_ARGON2_HASH);
+	const clientIp = Utils.clientIp(ctx);
+	if (account && !signInAllowedFrom(account, clientIp)) {
+		Logger.audit(`[AUTH] Login for "${email}" from ${clientIp} blocked by the IP allowlist, ${valid ? "correct" : "wrong"} password`);
+		if (!canEmailAllowIpLink(clientIp)) return Utils.fail(ctx, ErrorCode.SIGN_IN_IP_BLOCKED);
+		if (valid && account.status === "active") void emailAllowIpLink(account, clientIp, isUiLanguage(data.language) ? data.language : "en");
+		return Utils.fail(ctx, ErrorCode.SIGN_IN_IP_NOT_ALLOWED);
+	}
 	if (!account || !valid) {
 		Logger.audit(`[AUTH] Failed login for "${email}" from ${Utils.clientIp(ctx)}`);
 		return Utils.fail(ctx, ErrorCode.INCORRECT_PASSWORD);
 	}
 
 	if (account.status !== "active") return Utils.fail(ctx, ErrorCode.ACCOUNT_SUSPENDED);
-	if (!signInAllowedFrom(account, Utils.clientIp(ctx))) {
-		const link = await sendAllowIpLink(account, Utils.clientIp(ctx), isUiLanguage(data.language) ? data.language : "en");
-		Logger.audit(`[AUTH] Login blocked by the IP allowlist: ${account.username} from ${Utils.clientIp(ctx)}, approval link ${link}`);
-		return Utils.fail(ctx, BLOCKED_SIGN_IN_ERRORS[link]);
-	}
 	if (account.two_factor_secret !== null) {
 		if (!Vault.isConfigured()) return Utils.fail(ctx, ErrorCode.MASTER_KEY_NOT_CONFIGURED);
 		if (data.code === undefined && data.credential === undefined) {

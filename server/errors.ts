@@ -201,9 +201,8 @@ export enum Error {
 	DONATIONS_UNAVAILABLE = 1381,
 	TURNSTILE_INVALID = 1382,
 	TURNSTILE_UNAVAILABLE = 1383,
-	SIGN_IN_IP_LINK_SENT = 1384,
+	SIGN_IN_IP_NOT_ALLOWED = 1384,
 	SIGN_IN_IP_BLOCKED = 1385,
-	SIGN_IN_IP_LINK_LIMIT = 1386,
 	ALLOWED_IPS_INVALID = 1387,
 	CURRENT_IP_NOT_ALLOWED = 1388,
 	ALLOWED_IPS_NEED_EMAIL = 1389,
@@ -905,12 +904,12 @@ namespace Errors {
 		1360: { message: "Choose at least one unpaid received invoice in EUR for the payment file.", httpCode: 400 },
 		1382: { message: "Complete the security check and try again.", httpCode: 400 },
 		1383: { message: "The security check is temporarily unavailable. Please try again shortly.", httpCode: 503 },
-		1384: { message: "This account cannot be signed in to from this IP address. A link to allow it was sent to the account's email address.", httpCode: 403 },
-		1385: { message: "This account cannot be signed in to from this IP address. Contact the administrator of this server.", httpCode: 403 },
-		1386: {
-			message: "This account cannot be signed in to from this IP address. Use a link that was already emailed, or try again in an hour.",
-			httpCode: 429,
+		1384: {
+			message:
+				"Sign-in from this IP address is not allowed for this account. If the password was correct, a link to allow it was sent to the account's email address.",
+			httpCode: 403,
 		},
+		1385: { message: "This account cannot be signed in to from this IP address. Contact the administrator of this server.", httpCode: 403 },
 		1387: { message: "Enter up to 50 IP addresses or ranges, such as 203.0.113.7, 203.0.113.0/24 or 2001:db8:1:2::/64.", httpCode: 400 },
 		1388: { message: "Your current IP address is not on the list. Add it first, otherwise you would lock yourself out.", httpCode: 409 },
 		1389: { message: "This server cannot send email, so you could not get back in from a new IP address. The allowlist stays off.", httpCode: 409 },

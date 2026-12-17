@@ -82,6 +82,10 @@ async function claimLinkSlot(username: string): Promise<boolean> {
 	return true;
 }
 
+export function canEmailAllowIpLink(clientIp: string): boolean {
+	return isEnabled() && networkOfClient(clientIp) !== null;
+}
+
 export async function sendAllowIpLink(account: AccountRow, clientIp: string, language: UiLanguage): Promise<LinkResult> {
 	const network = networkOfClient(clientIp);
 	const ip = canonicalClientIp(clientIp);

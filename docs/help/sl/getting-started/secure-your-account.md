@@ -122,9 +122,9 @@ Na seznamu mora biti naslov IP, ki ga uporabljate zdaj, zato si ob shranjevanju 
 
 ### Prijava od drugod
 
-1. Prijavite se z e-pošto in geslom kot vedno. RabbitPay prijavo zavrne in vam po e-pošti pošlje povezavo.
+1. Prijavite se z e-pošto in geslom kot vedno. RabbitPay prijavo zavrne in vam, če je geslo pravilno, po e-pošti pošlje povezavo.
 
-   ![Stran za prijavo sporoči, da je bila povezava poslana po e-pošti](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/sign-in-blocked.webp)
+   ![Stran za prijavo sporoči, da prijava s tega naslova IP ni dovoljena](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/sign-in-blocked.webp)
 
 2. Odprite povezavo in pritisnite **Dovoli za 24 ur** ali **Vedno dovoli**, če boste to povezavo z internetom še uporabljali. Odprete jo lahko tudi na drugi napravi, na primer na telefonu.
 
@@ -135,6 +135,8 @@ Na seznamu mora biti naslov IP, ki ga uporabljate zdaj, zato si ob shranjevanju 
    ![Začasni naslov na seznamu s časom, do katerega velja](https://cdn.rabbitpay.net/help/sl/dark/getting-started/secure-your-account/temporary-ip.webp)
 
 > **Pomembno:** E-pošto pošljemo samo, če je nekdo vpisal pravilno geslo. Če to niste bili vi, povezave ne odpirajte in takoj [spremenite geslo](getting-started/secure-your-account#spremenite-geslo).
+
+Stran pokaže enako sporočilo tudi ob napačnem geslu, da z njo nihče ne more ugotavljati vašega. Če e-pošta ne prispe, preverite geslo in poskusite znova. Na uro pošljemo največ 5 povezav.
 
 Če e-pošte ne morete odpreti, lahko seznam počisti skrbnik strežnika.
 

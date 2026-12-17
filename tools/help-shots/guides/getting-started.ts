@@ -143,7 +143,7 @@ async function allowKnownIps(studio: Studio, session: Session) {
 	await studio.visitFrom(HOTEL_IP);
 	await fillSignIn(studio, session);
 	await browser.click(".auth-card button[type=submit]", 1500);
-	await browser.waitFor(`text:${studio.t("allowed_ips.sent_title")}`);
+	await browser.waitFor(`text:${studio.t("allowed_ips.blocked_title")}`);
 	await studio.shot(page, "sign-in-blocked", { target: ".auth-card" });
 
 	await studio.open(`${studio.linkFromEmail("/account/allow-ip")}&ip=${HOTEL_IP}`, 1000);

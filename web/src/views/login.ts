@@ -5,7 +5,7 @@ import { reportError, toast } from "../ui";
 import { authBrand, authFooter, authPage, passwordField } from "../auth-page";
 import { language, t } from "../i18n";
 import { formatDate } from "../money";
-import { checkYourEmailCard } from "./allowed-ips";
+import { ipNotAllowedCard } from "./allowed-ips";
 import { checkPendingTerms, legalInfo, legalLinks, requiresTerms, resetLegalInfo } from "./legal";
 import { getSecurityKey, securityKeyCancelled, securityKeysSupported, type SecurityKeyRequestOptions } from "../webauthn";
 import { TURNSTILE_ACTIONS, TurnstileError, TurnstileWidget } from "../turnstile";
@@ -187,7 +187,7 @@ export async function loginView(): Promise<HTMLElement> {
 							toast(error.message, "error");
 						} else if (error instanceof ApiError && error.code === 1384) {
 							activeWidget?.destroy();
-							slot.replaceChildren(checkYourEmailCard(email.value.trim(), () => slot.replaceChildren(render())));
+							slot.replaceChildren(ipNotAllowedCard(email.value.trim(), () => slot.replaceChildren(render())));
 						} else if (error instanceof ApiError && error.code === 1235) {
 							resetLegalInfo();
 							legal = await currentLegal();

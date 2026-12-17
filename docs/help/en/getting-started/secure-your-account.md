@@ -122,9 +122,9 @@ To allow sign-in from anywhere again, remove every address and save the empty li
 
 ### Sign in from somewhere else
 
-1. Sign in with your email and password as always. RabbitPay blocks the sign-in and emails you a link.
+1. Sign in with your email and password as always. RabbitPay blocks the sign-in and, if the password was correct, emails you a link.
 
-   ![The sign-in page says that a link was emailed](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/sign-in-blocked.webp)
+   ![The sign-in page says that sign-in is not allowed from this IP address](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/sign-in-blocked.webp)
 
 2. Open the link and press **Allow for 24 hours**, or **Always allow** if you will use this connection again. You can open it on another device, such as your phone.
 
@@ -135,6 +135,8 @@ To allow sign-in from anywhere again, remove every address and save the empty li
    ![The temporary address on the list, with the time it expires](https://cdn.rabbitpay.net/help/en/dark/getting-started/secure-your-account/temporary-ip.webp)
 
 > **Important:** The email is only sent when someone enters the right password. If it was not you, do not open the link and [change your password](getting-started/secure-your-account#change-your-password) right away.
+
+The page shows the same message for a wrong password, so that nobody can use it to guess yours. If no email arrives, check your password and try again. We send at most 5 links an hour.
 
 If you cannot open your email, the administrator of the server can clear the list for you.
 

@@ -123,14 +123,14 @@ export function allowedIpsPanel(account: Account, allowlist: IpAllowlist, reload
 	);
 }
 
-export function checkYourEmailCard(email: string, onBack: () => void): HTMLElement {
+export function ipNotAllowedCard(email: string, onBack: () => void): HTMLElement {
 	return el(
 		"div",
 		{ class: "auth-card" },
 		authBrand(),
-		el("h1", {}, t("allowed_ips.sent_title")),
-		el("p", { class: "auth-subtitle" }, t("allowed_ips.sent", { email })),
-		el("button", { class: "button primary wide", type: "button", onClick: onBack }, t("allowed_ips.sent_back"))
+		el("h1", {}, t("allowed_ips.blocked_title")),
+		el("p", { class: "auth-subtitle" }, t("allowed_ips.blocked", { email })),
+		el("button", { class: "button primary wide", type: "button", onClick: onBack }, t("allowed_ips.back_to_sign_in"))
 	);
 }
 
@@ -150,7 +150,7 @@ export function approveIpView(): HTMLElement {
 			card(
 				t("allowed_ips.approve_title"),
 				t("allowed_ips.approve_missing"),
-				el("a", { class: "button primary wide", href: "/login" }, t("allowed_ips.sent_back"))
+				el("a", { class: "button primary wide", href: "/login" }, t("allowed_ips.back_to_sign_in"))
 			)
 		);
 		return authPage(slot);

@@ -55,6 +55,12 @@ async function approve(message: { text: string }, permanent: boolean, ip = HOTEL
 	return await call("POST", "/auth/allowed-ips/approve", { ip, body: { token, permanent } });
 }
 
+async function linksSent(count: number) {
+	const deadline = Date.now() + 2000;
+	while (messages.length < count && Date.now() < deadline) await Bun.sleep(5);
+	expect(messages).toHaveLength(count);
+}
+
 beforeAll(async () => {
 	await Cache.initialize();
 	await initialize();
@@ -159,12 +165,32 @@ describe("saving the allowlist", () => {
 });
 
 describe("a blocked sign-in", () => {
-	test("sends nothing for a wrong password", async () => {
+	test("gets the same answer for a right and a wrong password, but only the right one sends a link", async () => {
 		const token = await account("ip-guessed");
 		await save("ip-guessed", token, [HOME]);
 		messages.length = 0;
-		const guess = await call("POST", "/auth/login", { ip: HOTEL, body: { email: "ip-guessed@example.com", password: password("guess") } });
-		expect(guess.error).toBe(1014);
+		const wrong = await call("POST", "/auth/login", { ip: HOTEL, body: { email: "ip-guessed@example.com", password: password("guess") } });
+		expect(wrong.error).toBe(1384);
+		await Bun.sleep(50);
+		expect(messages).toHaveLength(0);
+
+		const right = await signIn("ip-guessed", HOTEL);
+		expect(right).toEqual(wrong);
+		await linksSent(1);
+
+		const atHome = await call("POST", "/auth/login", { body: { email: "ip-guessed@example.com", password: password("guess") } });
+		expect(atHome.error).toBe(1014);
+		const unknown = await call("POST", "/auth/login", { ip: HOTEL, body: { email: "ip-nobody@example.com", password: password("guess") } });
+		expect(unknown.error).toBe(1014);
+	});
+
+	test("does not say that the account is suspended", async () => {
+		const token = await account("ip-suspended");
+		await save("ip-suspended", token, [HOME]);
+		await Database`UPDATE accounts SET status = 'suspended' WHERE email = 'ip-suspended@example.com'`;
+		messages.length = 0;
+		expect((await signIn("ip-suspended", HOTEL)).error).toBe(1384);
+		await Bun.sleep(50);
 		expect(messages).toHaveLength(0);
 	});
 
@@ -173,7 +199,7 @@ describe("a blocked sign-in", () => {
 		await save("ip-traveller", token, [HOME]);
 		messages.length = 0;
 		expect((await signIn("ip-traveller", HOTEL, { language: "sl" })).error).toBe(1384);
-		expect(messages).toHaveLength(1);
+		await linksSent(1);
 		expect(messages[0].to).toBe("ip-traveller@example.com");
 		expect(messages[0].subject).toBe("Dovolite nov naslov IP za prijavo v RabbitPay");
 		expect(messages[0].text).toContain(HOTEL);
@@ -198,6 +224,7 @@ describe("a blocked sign-in", () => {
 		await save("ip-mover", token, [HOME]);
 		messages.length = 0;
 		await signIn("ip-mover", "2001:db8:9:9::1");
+		await linksSent(1);
 		expect((await approve(messages[0], true)).data.network).toBe("2001:db8:9:9::/64");
 		expect((await signIn("ip-mover", "2001:db8:9:9::ffff")).error).toBe(0);
 		const current = await call("GET", "/auth/allowed-ips", { token });
@@ -212,6 +239,7 @@ describe("a blocked sign-in", () => {
 		await save("ip-guest", token, [HOME]);
 		messages.length = 0;
 		await signIn("ip-guest", HOTEL);
+		await linksSent(1);
 		await approve(messages[0], false);
 		const away = (await signIn("ip-guest", HOTEL)).data.token;
 
@@ -228,6 +256,7 @@ describe("a blocked sign-in", () => {
 		await save("ip-relaxed", token, [HOME]);
 		messages.length = 0;
 		await signIn("ip-relaxed", HOTEL);
+		await linksSent(1);
 		await save("ip-relaxed", token, []);
 		expect((await approve(messages[0], true)).error).toBe(0);
 		expect((await signIn("ip-relaxed", OFFICE)).error).toBe(0);
@@ -237,8 +266,12 @@ describe("a blocked sign-in", () => {
 		const token = await account("ip-flooded");
 		await save("ip-flooded", token, [HOME]);
 		messages.length = 0;
-		for (let attempt = 1; attempt <= 5; attempt++) expect((await signIn("ip-flooded", `192.0.2.${attempt}`)).error).toBe(1384);
-		expect((await signIn("ip-flooded", HOTEL)).error).toBe(1386);
+		for (let attempt = 1; attempt <= 5; attempt++) {
+			expect((await signIn("ip-flooded", `192.0.2.${attempt}`)).error).toBe(1384);
+			await linksSent(attempt);
+		}
+		expect((await signIn("ip-flooded", HOTEL)).error).toBe(1384);
+		await Bun.sleep(50);
 		expect(messages).toHaveLength(5);
 	});
 

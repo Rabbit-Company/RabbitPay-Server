@@ -67,9 +67,10 @@ the caller's current IP address is refused with `1388`, and the list cannot be
 turned on while the server cannot send email (`1389`). The list only applies to
 new sign-ins, not to open sessions or API keys.
 
-A login with the right password from any other IP address fails before the second
-factor is asked for. `1384` means a link was emailed, `1386` that five links were
-already sent within an hour and `1385` that no link could be sent. The link works
+A login from any other IP address is refused with `1384`, whether the password was
+right or wrong, so the answer does not confirm a guessed password. Only the right
+password emails a link, at most five an hour, and the second factor is not asked
+for. `1385` means this server cannot email links at all. The link works
 once for an hour. `POST /api/v1/auth/allowed-ips/approve` takes its `token` and
 `permanent`. Without `permanent: true` the address is allowed for 24 hours. For
 IPv6 the whole /64 network is allowed. Login takes an optional `language` (`en`

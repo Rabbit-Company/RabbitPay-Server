@@ -4314,10 +4314,10 @@ export const sl: UiDictionary = {
 	"allowed_ips.unsaved_off": "Če shranite prazen seznam, bo prijava spet dovoljena s katerega koli naslova IP.",
 	"allowed_ips.save": "Shrani dovoljene naslove IP",
 	"allowed_ips.saved": "Dovoljeni naslovi IP so shranjeni.",
-	"allowed_ips.sent_title": "Preverite e-pošto",
-	"allowed_ips.sent":
-		"Ta račun dovoljuje prijavo samo z določenih naslovov IP, tega pa ni na seznamu. Na {email} smo poslali povezavo, s katero ga dovolite. Odprite jo in se nato znova prijavite.",
-	"allowed_ips.sent_back": "Nazaj na prijavo",
+	"allowed_ips.blocked_title": "Prijava od tukaj ni dovoljena",
+	"allowed_ips.blocked":
+		"Ta račun dovoljuje prijavo samo z določenih naslovov IP, tega pa ni na seznamu. Če je bilo geslo pravilno, smo na {email} poslali povezavo, s katero ga dovolite. Odprite jo in se nato znova prijavite.",
+	"allowed_ips.back_to_sign_in": "Nazaj na prijavo",
 	"allowed_ips.approve_title": "Dovolite ta naslov IP",
 	"allowed_ips.approve_body": "Nekdo, ki pozna vaše geslo, se je poskusil prijaviti z naslova {ip}. Nadaljujte samo, če ste bili to vi.",
 	"allowed_ips.approve_day": "Dovoli za 24 ur",
@@ -4335,9 +4335,9 @@ export const sl: UiDictionary = {
 	"allowed_ips.mail_warning": "Če to niste bili vi, povezave ne odpirajte. Nekdo pozna vaše geslo, zato ga takoj spremenite.",
 	"allowed_ips.mail_button": "Preglej ta naslov IP",
 	"allowed_ips.mail_expiry": "Povezavo lahko uporabite enkrat in je veljavna 1 uro.",
-	"error.1384": "Prijava s tega naslova IP ni dovoljena. Po e-pošti smo vam poslali povezavo, s katero ga dovolite.",
-	"error.1385": "Prijava s tega naslova IP ni dovoljena, povezave za njegovo odobritev pa ni bilo mogoče poslati. Obrnite se na skrbnika tega strežnika.",
-	"error.1386": "Prijava s tega naslova IP ni dovoljena. Uporabite eno od povezav, ki smo vam jih že poslali, ali poskusite znova čez eno uro.",
+	"error.1384": "Prijava v ta račun s tega naslova IP ni dovoljena. Če je bilo geslo pravilno, smo vam po e-pošti poslali povezavo, s katero ga dovolite.",
+	"error.1385":
+		"Prijava v ta račun s tega naslova IP ni dovoljena, ta strežnik pa ne more poslati povezave za njegovo odobritev. Obrnite se na skrbnika strežnika.",
 	"error.1387": "Vpišite največ 50 naslovov IP ali obsegov, na primer 203.0.113.7, 203.0.113.0/24 ali 2001:db8:1:2::/64.",
 	"error.1388": "Vašega trenutnega naslova IP ni na seznamu. Najprej ga dodajte, sicer bi si onemogočili prijavo.",
 	"error.1389": "Ta strežnik ne more pošiljati e-pošte, zato se z novega naslova IP ne bi mogli več prijaviti. Nič ni bilo spremenjeno.",
