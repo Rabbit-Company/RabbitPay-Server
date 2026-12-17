@@ -175,7 +175,7 @@ describe("customer login", () => {
 			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
 				if (String(input) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return originalFetch(input, init);
 				expect(new URLSearchParams(String(init?.body)).get("response")).toBe("challenge-token");
-				return Response.json({ success: true, hostname: challengeHostname, action: "auth" });
+				return Response.json({ success: true, hostname: challengeHostname, action: "customer_login_email" });
 			},
 			{ preconnect: originalFetch.preconnect }
 		);

@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { formatDate } from "../money";
 import { checkPendingTerms, legalInfo, legalLinks, requiresTerms, resetLegalInfo } from "./legal";
 import { getSecurityKey, securityKeyCancelled, securityKeysSupported, type SecurityKeyRequestOptions } from "../webauthn";
-import { TurnstileError, TurnstileWidget } from "../turnstile";
+import { TURNSTILE_ACTIONS, TurnstileError, TurnstileWidget } from "../turnstile";
 
 type Mode = "login" | "register";
 
@@ -86,7 +86,9 @@ export async function loginView(): Promise<HTMLElement> {
 	};
 
 	const render = () => {
-		const captcha = registration.turnstile_site_key ? new TurnstileWidget(registration.turnstile_site_key) : null;
+		let captcha = registration.turnstile_site_key
+			? new TurnstileWidget(registration.turnstile_site_key, mode === "register" ? TURNSTILE_ACTIONS.businessRegister : TURNSTILE_ACTIONS.businessLogin)
+			: null;
 		activeWidget = captcha;
 		requestAnimationFrame(() => captcha?.mount());
 		password.autocomplete = mode === "login" ? "current-password" : "new-password";
@@ -166,6 +168,15 @@ export async function loginView(): Promise<HTMLElement> {
 								captcha?.reset();
 							}
 							toast(t("login.account_created"), "success");
+							if (registration.turnstile_site_key && captcha) {
+								const loginCaptcha = new TurnstileWidget(registration.turnstile_site_key, TURNSTILE_ACTIONS.businessLogin);
+								form.insertBefore(loginCaptcha.element, submit);
+								captcha.destroy();
+								captcha.element.remove();
+								captcha = loginCaptcha;
+								activeWidget = loginCaptcha;
+								loginCaptcha.mount();
+							}
 						}
 
 						const value = code.value.trim();

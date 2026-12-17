@@ -9,7 +9,7 @@ import { modal, reportError, toast } from "../ui";
 import { legalInfo } from "./legal";
 import { accountTabs } from "./account-tabs";
 import { createSecurityKey, getSecurityKey, securityKeyCancelled, securityKeysSupported } from "../webauthn";
-import { optionalTurnstile, TurnstileError } from "../turnstile";
+import { optionalTurnstile, TURNSTILE_ACTIONS, TurnstileError } from "../turnstile";
 
 type Reload = (recoveryCodes?: string[] | null) => Promise<void>;
 
@@ -124,7 +124,7 @@ function passwordPanel(account: Account): HTMLElement {
 }
 
 export function requestPasswordView(): HTMLElement {
-	const captcha = optionalTurnstile();
+	const captcha = optionalTurnstile(TURNSTILE_ACTIONS.passwordResetEmail);
 	const email = input("email", {
 		placeholder: "you@example.com",
 		autocomplete: "username",

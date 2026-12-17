@@ -6,7 +6,7 @@ import { t, tn } from "../i18n";
 import { embedTheme } from "../theme";
 import { reportError, toast } from "../ui";
 import { onLeave } from "../router";
-import { optionalTurnstile, TurnstileError } from "../turnstile";
+import { optionalTurnstile, TURNSTILE_ACTIONS, TurnstileError } from "../turnstile";
 import { ErrorCode } from "../../../server/errors";
 import { StoreApi, type CartLine, type ProductDetails, type Quote } from "./api";
 import { couponBox, currencyChoice, loadProfile, shippingChoices, startingCurrency, summaryLines, totals } from "./checkout";
@@ -53,7 +53,7 @@ function signInStep(ctx: StoreContext, onSignedIn: () => void): HTMLElement {
 
 	const askEmail = (prefill = "") => {
 		captcha?.destroy();
-		captcha = optionalTurnstile();
+		captcha = optionalTurnstile(TURNSTILE_ACTIONS.customerLoginEmail);
 		const email = el("input", { type: "email", required: true, autocomplete: "email", placeholder: "you@example.com", maxlength: "254", value: prefill });
 		const submit = el("button", { class: "sf-button sf-button-large sf-button-block", type: "submit" }, icon("mail", 18), t("shop.embed_send_code"));
 		const form = el(

@@ -216,7 +216,7 @@ describe("registration", () => {
 		expect((await call("POST", "/api/v1/auth/login", { body: { email: "reg-admin@example.com", password: password("reg-admin") } })).error).toBe(1382);
 
 		const originalFetch = globalThis.fetch;
-		let validation: Record<string, unknown> = { success: true, hostname: "127.0.0.1", action: "auth" };
+		let validation: Record<string, unknown> = { success: true, hostname: "127.0.0.1", action: "business_register" };
 		let unavailable = false;
 		globalThis.fetch = Object.assign(
 			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
@@ -233,14 +233,15 @@ describe("registration", () => {
 			unavailable = true;
 			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1383);
 			unavailable = false;
-			validation = { success: true, hostname: "wrong.example", action: "auth" };
+			validation = { success: true, hostname: "wrong.example", action: "business_register" };
 			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
 			validation = { success: true, hostname: "127.0.0.1", action: "wrong" };
 			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
 			validation = { success: false };
 			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
-			validation = { success: true, hostname: "127.0.0.1", action: "auth" };
+			validation = { success: true, hostname: "127.0.0.1", action: "business_register" };
 			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(0);
+			validation = { success: true, hostname: "127.0.0.1", action: "business_login" };
 			const signedIn = await call("POST", "/api/v1/auth/login", {
 				body: { email: "reg-protected@example.com", password: password("reg-protected"), turnstile_token: "challenge-token" },
 			});

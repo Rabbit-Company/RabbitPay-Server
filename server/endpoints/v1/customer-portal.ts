@@ -7,6 +7,7 @@ import Validate from "../../validate";
 import { ErrorCode } from "../../errors";
 import { Settings } from "../../settings";
 import { verifyTurnstile } from "../../turnstile";
+import { TURNSTILE_ACTIONS } from "../../turnstile-actions";
 import { isEnabled, sendEmail } from "../../email/mailer";
 import { customerLoginEmail } from "../../email/templates";
 import { invoiceDocument } from "../../invoice-document";
@@ -46,7 +47,7 @@ Server.app.post("/api/v1/customer/auth/request", loginLimit, async (ctx) => {
 	}
 	const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
-	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), new URL(ctx.req.url).hostname);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), TURNSTILE_ACTIONS.customerLoginEmail, new URL(ctx.req.url).hostname);
 	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 	if (!isEnabled()) return Utils.fail(ctx, ErrorCode.EMAIL_NOT_CONFIGURED);
 	const now = Date.now();

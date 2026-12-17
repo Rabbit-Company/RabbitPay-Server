@@ -171,7 +171,7 @@ describe("resetting a forgotten password", () => {
 			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
 				if (String(input) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return originalFetch(input, init);
 				expect(new URLSearchParams(String(init?.body)).get("response")).toBe("challenge-token");
-				return Response.json({ success: true, hostname: "127.0.0.1", action: "auth" });
+				return Response.json({ success: true, hostname: "127.0.0.1", action: "password_reset_email" });
 			},
 			{ preconnect: originalFetch.preconnect }
 		);

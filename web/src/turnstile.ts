@@ -1,5 +1,8 @@
 import { t } from "./i18n";
 import { Api } from "./api";
+import { TURNSTILE_ACTIONS, type TurnstileAction } from "../../server/turnstile-actions";
+
+export { TURNSTILE_ACTIONS };
 
 interface TurnstileApi {
 	render(element: HTMLElement, options: Record<string, unknown>): string | undefined;
@@ -42,7 +45,10 @@ export class TurnstileWidget {
 	private waiting: { resolve: (value: string) => void; reject: (error: Error) => void } | null = null;
 	private destroyed = false;
 
-	constructor(private readonly siteKey: string) {
+	constructor(
+		private readonly siteKey: string,
+		private readonly action: TurnstileAction
+	) {
 		this.element.className = "turnstile-widget";
 		this.element.textContent = t("login.turnstile_loading");
 	}
@@ -58,7 +64,7 @@ export class TurnstileWidget {
 					api.render(this.element, {
 						sitekey: this.siteKey,
 						size: "flexible",
-						action: "auth",
+						action: this.action,
 						callback: (token: string) => {
 							this.value = token;
 							this.failed = false;
@@ -109,14 +115,14 @@ export class TurnstileWidget {
 	}
 }
 
-export function optionalTurnstile() {
+export function optionalTurnstile(action: TurnstileAction) {
 	const element = document.createElement("div");
 	element.hidden = true;
 	let destroyed = false;
 	let widget: TurnstileWidget | null = null;
 	const setup = Api.registration().then(({ turnstile_site_key }) => {
 		if (!turnstile_site_key || destroyed) return null;
-		widget = new TurnstileWidget(turnstile_site_key);
+		widget = new TurnstileWidget(turnstile_site_key, action);
 		element.hidden = false;
 		element.append(widget.element);
 		requestAnimationFrame(() => widget?.mount());

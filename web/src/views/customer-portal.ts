@@ -11,7 +11,7 @@ import { pagination, PAGE_SIZE } from "../pagination";
 import { formatDateIn, formatMoneyIn, type DateFormat } from "../../../server/formats";
 import { creditNoteDocumentView, invoiceDocumentView, printButton } from "./print";
 import { PublicApi } from "../api";
-import { optionalTurnstile, TurnstileError } from "../turnstile";
+import { optionalTurnstile, TURNSTILE_ACTIONS, TurnstileError } from "../turnstile";
 
 function safeReturn(value: unknown): string | null {
 	return typeof value === "string" && /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : null;
@@ -26,7 +26,7 @@ export function customerLoginView(): HTMLElement {
 	const returnTo = safeReturn(fragment.get("return")) ?? safeReturn(history.state?.customerReturn);
 	if (fragmentToken) history.replaceState({ customerLoginToken: fragmentToken, customerReturn: returnTo }, "", "/customer/login");
 	const email = input("email", { autocomplete: "email", required: true, placeholder: "you@example.com", maxlength: "254" });
-	const captcha = token ? null : optionalTurnstile();
+	const captcha = token ? null : optionalTurnstile(TURNSTILE_ACTIONS.customerLoginEmail);
 	const submit = el("button", { class: "button primary wide", type: "submit" }, t(token ? "portal.continue" : "portal.send_link"));
 	const links = el(
 		"div",

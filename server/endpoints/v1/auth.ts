@@ -17,6 +17,7 @@ import { pendingTerms, recordAcceptance, requiredVersions, requiresTerms, sameVe
 import { exportAccount, exportResponse } from "../../account-data";
 import { accountByEmail, newAccountId, normalizeEmail } from "../../accounts";
 import { verifyTurnstile } from "../../turnstile";
+import { TURNSTILE_ACTIONS } from "../../turnstile-actions";
 import { isEnabled, sendEmail } from "../../email/mailer";
 import { emailChangeEmail, emailChangedEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
 import { isUiLanguage, type UiLanguage } from "../../../web/src/i18n/dictionary";
@@ -165,7 +166,7 @@ Server.app.post("/api/v1/auth/register", credentialLimit, async (ctx) => {
 	const email = normalizeEmail(data.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.PASSWORD_NOT_HASHED);
-	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx));
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), TURNSTILE_ACTIONS.businessRegister);
 	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 
 	const grant = await registrationGrant({ email, invite: data.invite, invitation: data.invitation });
@@ -214,7 +215,7 @@ Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 	const email = normalizeEmail(data.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
-	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx));
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), TURNSTILE_ACTIONS.businessLogin);
 	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 
 	const account = await accountByEmail<AccountRow>(Database, email);
@@ -458,7 +459,7 @@ Server.app.post("/api/v1/auth/password/reset", credentialLimit, async (ctx) => {
 
 	const email = normalizeEmail(data?.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
-	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), new URL(ctx.req.url).hostname);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), TURNSTILE_ACTIONS.passwordResetEmail, new URL(ctx.req.url).hostname);
 	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 	if (!isEnabled()) return Utils.fail(ctx, ErrorCode.PASSWORD_RESET_UNAVAILABLE);
 

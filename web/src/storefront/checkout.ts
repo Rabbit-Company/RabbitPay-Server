@@ -7,7 +7,7 @@ import { el, field } from "../dom";
 import { processorLabel, statusLabel, t, tn, type UiKey } from "../i18n";
 import { navigate, onLeave } from "../router";
 import { reportError, toast } from "../ui";
-import { optionalTurnstile, TurnstileError } from "../turnstile";
+import { optionalTurnstile, TURNSTILE_ACTIONS, TurnstileError } from "../turnstile";
 import { ErrorCode } from "../../../server/errors";
 import { StoreApi, type Quote, type QuoteLine } from "./api";
 import { cartLines, clearCart, forgetProducts, lineKey, removeFromCart, setQuantity } from "./cart";
@@ -207,7 +207,7 @@ export async function signInView(slug: string): Promise<HTMLElement> {
 
 export function signInCard(ctx: StoreContext, returnPath: string, heading: string, body: string): HTMLElement {
 	const email = el("input", { type: "email", required: true, autocomplete: "email", placeholder: "you@example.com", maxlength: "254" });
-	const captcha = optionalTurnstile();
+	const captcha = optionalTurnstile(TURNSTILE_ACTIONS.customerLoginEmail);
 	onLeave(() => captcha.destroy());
 	const submit = el("button", { class: "sf-button sf-button-large sf-button-block", type: "submit" }, icon("mail", 18), t("shop.email_link"));
 	const card = el("div", { class: "sf-signin" });
