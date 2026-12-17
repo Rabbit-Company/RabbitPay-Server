@@ -1,7 +1,7 @@
 import { Api, clearSession, getToken, type Account, type SecondFactor, type SecurityKey, type TwoFactorSetup } from "../api";
 import { el, field, input, saveFile } from "../dom";
 import { language, t } from "../i18n";
-import { navigate } from "../router";
+import { navigate, onLeave } from "../router";
 import { refreshAccount } from "../session";
 import { authBrand, authFooter, authPage, passwordField } from "../auth-page";
 import { formatDate } from "../money";
@@ -9,6 +9,7 @@ import { modal, reportError, toast } from "../ui";
 import { legalInfo } from "./legal";
 import { accountTabs } from "./account-tabs";
 import { createSecurityKey, getSecurityKey, securityKeyCancelled, securityKeysSupported } from "../webauthn";
+import { optionalTurnstile, TurnstileError } from "../turnstile";
 
 type Reload = (recoveryCodes?: string[] | null) => Promise<void>;
 
@@ -123,6 +124,7 @@ function passwordPanel(account: Account): HTMLElement {
 }
 
 export function requestPasswordView(): HTMLElement {
+	const captcha = optionalTurnstile();
 	const email = input("email", {
 		placeholder: "you@example.com",
 		autocomplete: "username",
@@ -142,7 +144,8 @@ export function requestPasswordView(): HTMLElement {
 				submit.disabled = true;
 				try {
 					const address = email.value.trim();
-					await Api.requestPasswordReset(address, language());
+					await Api.requestPasswordReset(address, language(), await captcha.token());
+					captcha.destroy();
 					slot.replaceChildren(
 						el(
 							"div",
@@ -154,7 +157,9 @@ export function requestPasswordView(): HTMLElement {
 						)
 					);
 				} catch (error) {
-					reportError(error);
+					if (error instanceof TurnstileError) toast(error.message, "error");
+					else reportError(error);
+					captcha.reset();
 					submit.disabled = false;
 				}
 			},
@@ -163,10 +168,12 @@ export function requestPasswordView(): HTMLElement {
 		el("h1", {}, t("account.password_reset_title")),
 		el("p", { class: "auth-subtitle" }, t("account.password_reset_body")),
 		field(t("login.email"), email),
+		captcha.element,
 		submit
 	);
 
 	slot.append(form);
+	onLeave(() => captcha.destroy());
 	return authPage(slot, authFooter("", t("account.password_reset_back"), "/login"));
 }
 

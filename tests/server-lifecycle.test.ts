@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Web } from "@rabbit-company/web";
 
 import { prepareTest } from "./environment";
@@ -11,6 +11,7 @@ const { default: Metrics } = await import("../server/metrics");
 const { Settings, updateSettings } = await import("../server/settings");
 const { DEFAULT_SETTINGS } = await import("../server/settings-schema");
 const { clientIpMiddleware, trustedProxies } = await import("../server/client-ip");
+const { Logger } = await import("../server/logger");
 
 await Server.configure();
 
@@ -107,9 +108,15 @@ describe("client IP source", () => {
 
 describe("health and shutdown", () => {
 	test("reports healthy while the database answers", async () => {
-		const response = await Server.app.handle(new Request("http://127.0.0.1/api/health"));
-		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ status: "ok" });
+		const logged = spyOn(Logger, "log");
+		try {
+			const response = await Server.app.handle(new Request("http://127.0.0.1/api/health"));
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({ status: "ok" });
+			expect(logged).not.toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	test("reports the server and the database separately", async () => {
@@ -125,10 +132,13 @@ describe("health and shutdown", () => {
 		const { default: Scheduler } = await import("../server/scheduler");
 		expect(await Scheduler.stop(1000)).toBe(true);
 		await Server.stop();
+		const warning = spyOn(Logger, "warn");
 		for (const path of ["/api/health", "/api/health/server"]) {
 			const response = await Server.app.handle(new Request(`http://127.0.0.1${path}`));
 			expect(response.status).toBe(503);
 			expect(await response.json()).toEqual({ status: "stopping" });
 		}
+		expect(warning).toHaveBeenCalledTimes(2);
+		warning.mockRestore();
 	});
 });

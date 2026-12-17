@@ -6,7 +6,7 @@ const TEST_SECRETS = new Set(["1x0000000000000000000000000000000AA", "2x00000000
 
 export type TurnstileResult = "valid" | "invalid" | "unavailable";
 
-export async function verifyTurnstile(token: unknown, clientIp: string): Promise<TurnstileResult> {
+export async function verifyTurnstile(token: unknown, clientIp: string, requestHostname?: string): Promise<TurnstileResult> {
 	if (!Settings.security.turnstile_enabled) return "valid";
 	if (typeof token !== "string" || token.length === 0 || token.length > 2048) return "invalid";
 
@@ -25,7 +25,7 @@ export async function verifyTurnstile(token: unknown, clientIp: string): Promise
 		if (result.success !== true) return "invalid";
 		if (TEST_SECRETS.has(Settings.security.turnstile_secret_key)) return "valid";
 		const hostname = new URL(Settings.server.public_url).hostname;
-		return result.hostname === hostname && result.action === "auth" ? "valid" : "invalid";
+		return (result.hostname === hostname || result.hostname === requestHostname) && result.action === "auth" ? "valid" : "invalid";
 	} catch (error) {
 		Logger.warn(`[AUTH] Turnstile verification unavailable: ${error}`);
 		return "unavailable";

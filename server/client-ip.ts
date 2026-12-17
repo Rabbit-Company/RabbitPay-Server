@@ -5,7 +5,7 @@ import { Settings } from "./settings";
 import { Logger } from "./logger";
 import type { AppState } from "./database/models";
 
-export const UNGUARDED_PATHS = new Set(["/api/health", "/api/health/server", "/api/health/database"]);
+export const HEALTH_PATHS = new Set(["/api/health", "/api/health/server", "/api/health/database"]);
 
 export function trustedProxies(): string[] {
 	return (Settings.server?.trusted_proxies ?? "")
@@ -27,7 +27,7 @@ export function clientIpMiddleware(): Middleware<AppState> {
 		Logger.info("[HS] Client IPs come from signed BurrowGate headers, requests that bypass BurrowGate are rejected");
 		return burrowgateOrigin<AppState>({
 			secret,
-			skip: (ctx) => UNGUARDED_PATHS.has(new URL(ctx.req.url).pathname),
+			skip: (ctx) => HEALTH_PATHS.has(new URL(ctx.req.url).pathname),
 			originUser: (ctx) => ctx.get("account")?.username,
 		});
 	}

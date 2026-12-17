@@ -1,7 +1,7 @@
 import { el, emptyState, field, input, saveFile, select, statusPill, table } from "../dom";
 import { CustomerApi, clearCustomerSession, customerToken, storeCustomerSession, type CustomerInvoice, type CustomerProforma } from "../customer-api";
 import { navigate, onLeave } from "../router";
-import { reportError } from "../ui";
+import { reportError, toast } from "../ui";
 import { isUiLanguage, language, setLanguage, t } from "../i18n";
 import { logo } from "../logo";
 import { languageSwitcher } from "../language";
@@ -11,6 +11,7 @@ import { pagination, PAGE_SIZE } from "../pagination";
 import { formatDateIn, formatMoneyIn, type DateFormat } from "../../../server/formats";
 import { creditNoteDocumentView, invoiceDocumentView, printButton } from "./print";
 import { PublicApi } from "../api";
+import { optionalTurnstile, TurnstileError } from "../turnstile";
 
 function safeReturn(value: unknown): string | null {
 	return typeof value === "string" && /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : null;
@@ -25,6 +26,7 @@ export function customerLoginView(): HTMLElement {
 	const returnTo = safeReturn(fragment.get("return")) ?? safeReturn(history.state?.customerReturn);
 	if (fragmentToken) history.replaceState({ customerLoginToken: fragmentToken, customerReturn: returnTo }, "", "/customer/login");
 	const email = input("email", { autocomplete: "email", required: true, placeholder: "you@example.com", maxlength: "254" });
+	const captcha = token ? null : optionalTurnstile();
 	const submit = el("button", { class: "button primary wide", type: "submit" }, t(token ? "portal.continue" : "portal.send_link"));
 	const links = el(
 		"div",
@@ -43,12 +45,19 @@ export function customerLoginView(): HTMLElement {
 					storeCustomerSession(session.token);
 					navigate(returnTo ?? "/customer", true);
 				} else {
-					await CustomerApi.requestLogin(email.value.trim());
-					form.replaceChildren(...linkSent(email.value.trim(), () => form.replaceChildren(...request)));
+					await CustomerApi.requestLogin(email.value.trim(), { turnstile_token: await captcha?.token() });
+					form.replaceChildren(
+						...linkSent(email.value.trim(), () => {
+							form.replaceChildren(...request);
+							captcha?.reset();
+						})
+					);
 				}
 			} catch (error) {
-				reportError(error);
+				if (error instanceof TurnstileError) toast(error.message, "error");
+				else reportError(error);
 			} finally {
+				if (captcha?.element.isConnected) captcha.reset();
 				submit.disabled = false;
 			}
 		},
@@ -58,10 +67,12 @@ export function customerLoginView(): HTMLElement {
 		el("h1", {}, t("portal.title")),
 		el("p", { class: "auth-subtitle" }, t(token ? "portal.verify_body" : "portal.subtitle")),
 		token ? null : field(t("login.email"), email),
+		captcha?.element ?? null,
 		submit,
 		links.childElementCount ? links : null,
 	].filter((node): node is HTMLElement => node !== null);
 	form.replaceChildren(...request);
+	onLeave(() => captcha?.destroy());
 	return authPage(form, authFooter(t("portal.business_prompt"), t("portal.business_login"), "/login"));
 }
 

@@ -159,4 +159,32 @@ describe("resetting a forgotten password", () => {
 		expect((await call("POST", "/auth/password/reset/confirm", { body: { token: link, password: password("late") } })).error).toBe(1362);
 		expect((await signIn("key-careful", "changed-first")).error).toBe(0);
 	});
+
+	test("requires Turnstile before sending a reset email", async () => {
+		await account("key-challenged");
+		Settings.email.enabled = true;
+		Settings.security.turnstile_enabled = true;
+		Settings.security.turnstile_secret_key = "secret-key";
+		messages.length = 0;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = Object.assign(
+			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+				if (String(input) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return originalFetch(input, init);
+				expect(new URLSearchParams(String(init?.body)).get("response")).toBe("challenge-token");
+				return Response.json({ success: true, hostname: "127.0.0.1", action: "auth" });
+			},
+			{ preconnect: originalFetch.preconnect }
+		);
+		try {
+			const body = { email: "key-challenged@example.com" };
+			expect((await call("POST", "/auth/password/reset", { body })).error).toBe(1382);
+			expect(messages).toHaveLength(0);
+			expect((await call("POST", "/auth/password/reset", { body: { ...body, turnstile_token: "challenge-token" } })).error).toBe(0);
+			expect(messages).toHaveLength(1);
+		} finally {
+			globalThis.fetch = originalFetch;
+			Settings.security.turnstile_enabled = false;
+			Settings.security.turnstile_secret_key = "";
+		}
+	});
 });

@@ -6,6 +6,7 @@ import Utils from "../../utils";
 import Validate from "../../validate";
 import { ErrorCode } from "../../errors";
 import { Settings } from "../../settings";
+import { verifyTurnstile } from "../../turnstile";
 import { isEnabled, sendEmail } from "../../email/mailer";
 import { customerLoginEmail } from "../../email/templates";
 import { invoiceDocument } from "../../invoice-document";
@@ -37,7 +38,7 @@ const documentLimit = rateLimit({ windowMs: 60 * 1000, max: 20, message: "Too ma
 
 Server.app.post("/api/v1/customer/auth/request", loginLimit, async (ctx) => {
 	ctx.header("Cache-Control", "no-store");
-	let data: { email?: string; language?: string; store?: string; return?: string };
+	let data: { email?: string; language?: string; store?: string; return?: string; turnstile_token?: unknown };
 	try {
 		data = await ctx.body();
 	} catch {
@@ -45,6 +46,8 @@ Server.app.post("/api/v1/customer/auth/request", loginLimit, async (ctx) => {
 	}
 	const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), new URL(ctx.req.url).hostname);
+	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 	if (!isEnabled()) return Utils.fail(ctx, ErrorCode.EMAIL_NOT_CONFIGURED);
 	const now = Date.now();
 	const token = Utils.generateRandomText(128);

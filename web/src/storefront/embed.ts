@@ -4,7 +4,9 @@ import { addressForm, customerForm } from "../customer-forms";
 import { el, field } from "../dom";
 import { t, tn } from "../i18n";
 import { embedTheme } from "../theme";
-import { reportError } from "../ui";
+import { reportError, toast } from "../ui";
+import { onLeave } from "../router";
+import { optionalTurnstile, TurnstileError } from "../turnstile";
 import { ErrorCode } from "../../../server/errors";
 import { StoreApi, type CartLine, type ProductDetails, type Quote } from "./api";
 import { couponBox, currencyChoice, loadProfile, shippingChoices, startingCurrency, summaryLines, totals } from "./checkout";
@@ -46,8 +48,12 @@ function productHeader(product: ProductDetails): HTMLElement {
 
 function signInStep(ctx: StoreContext, onSignedIn: () => void): HTMLElement {
 	const card = el("div", { class: "sf-embed-step" });
+	let captcha: ReturnType<typeof optionalTurnstile> | null = null;
+	onLeave(() => captcha?.destroy());
 
 	const askEmail = (prefill = "") => {
+		captcha?.destroy();
+		captcha = optionalTurnstile();
 		const email = el("input", { type: "email", required: true, autocomplete: "email", placeholder: "you@example.com", maxlength: "254", value: prefill });
 		const submit = el("button", { class: "sf-button sf-button-large sf-button-block", type: "submit" }, icon("mail", 18), t("shop.embed_send_code"));
 		const form = el(
@@ -58,15 +64,19 @@ function signInStep(ctx: StoreContext, onSignedIn: () => void): HTMLElement {
 					submit.disabled = true;
 					const address = email.value.trim();
 					try {
-						await CustomerApi.requestLogin(address, { store: ctx.store.slug });
+						await CustomerApi.requestLogin(address, { store: ctx.store.slug, turnstile_token: await captcha?.token() });
+						captcha?.destroy();
 						askCode(address);
 					} catch (error) {
-						reportError(error);
+						if (error instanceof TurnstileError) toast(error.message, "error");
+						else reportError(error);
+						captcha?.reset();
 						submit.disabled = false;
 					}
 				},
 			},
 			field(t("login.email"), email),
+			captcha.element,
 			submit
 		);
 		card.replaceChildren(el("h2", {}, t("shop.embed_email_title")), el("p", { class: "sf-muted" }, t("shop.embed_email_body")), form);

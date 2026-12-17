@@ -449,7 +449,7 @@ Server.app.post("/api/v1/auth/password", Auth.required(), credentialLimit, async
 
 Server.app.post("/api/v1/auth/password/reset", credentialLimit, async (ctx) => {
 	ctx.header("Cache-Control", "no-store");
-	let data: { email?: string; language?: string };
+	let data: { email?: string; language?: string; turnstile_token?: unknown };
 	try {
 		data = await ctx.body();
 	} catch {
@@ -458,6 +458,8 @@ Server.app.post("/api/v1/auth/password/reset", credentialLimit, async (ctx) => {
 
 	const email = normalizeEmail(data?.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx), new URL(ctx.req.url).hostname);
+	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 	if (!isEnabled()) return Utils.fail(ctx, ErrorCode.PASSWORD_RESET_UNAVAILABLE);
 
 	const account = await accountByEmail<AccountRow>(Database, email);

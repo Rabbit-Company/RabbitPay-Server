@@ -3124,8 +3124,8 @@ export const Api = {
 		return request<null>("POST", "/auth/password", { password: hashPassword(password), new_password: hashPassword(newPassword), language, ...factor });
 	},
 
-	requestPasswordReset(email: string, language: string) {
-		return request<null>("POST", "/auth/password/reset", { email, language });
+	requestPasswordReset(email: string, language: string, turnstileToken?: string) {
+		return request<null>("POST", "/auth/password/reset", { email, language, turnstile_token: turnstileToken });
 	},
 
 	resetPassword(token: string, password: string) {

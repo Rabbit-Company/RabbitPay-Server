@@ -741,7 +741,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
 	{
 		id: "security",
 		label: "Security",
-		description: "Login sessions and brute force protection.",
+		description: "Login sessions and protection for sign in, registration and email links.",
 		fields: [
 			{ key: "security.session_ttl", label: "Session lifetime", hint: "Seconds. Refreshed on every request.", kind: "number", min: 60 },
 			{ key: "security.credential_rate_limit", label: "Login attempts", hint: "Per client IP within the window below", kind: "number", min: 1, restart: true },
@@ -749,10 +749,15 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{
 				key: "security.turnstile_enabled",
 				label: "Require Cloudflare Turnstile",
-				hint: "Protects sign in and registration. Add both keys before enabling.",
+				hint: "Protects business sign in, registration, customer login emails and password reset emails. Add both keys before enabling.",
 				kind: "boolean",
 			},
-			{ key: "security.turnstile_site_key", label: "Turnstile site key", hint: "Public key for the server's public hostname", kind: "text" },
+			{
+				key: "security.turnstile_site_key",
+				label: "Turnstile site key",
+				hint: "Allow the public hostname and any custom store domains in the Cloudflare widget",
+				kind: "text",
+			},
 			{ key: "security.turnstile_secret_key", label: "Turnstile secret key", hint: "Private key used to verify every challenge", kind: "secret" },
 		],
 	},

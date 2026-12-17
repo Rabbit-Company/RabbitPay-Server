@@ -166,6 +166,44 @@ describe("customer login", () => {
 		expect((await call("POST", "/customer/auth/request", undefined, null)).error).toBe(1009);
 	});
 
+	test("requires Turnstile for login emails but not for link verification", async () => {
+		Settings.security.turnstile_enabled = true;
+		Settings.security.turnstile_secret_key = "secret-key";
+		const originalFetch = globalThis.fetch;
+		let challengeHostname = "127.0.0.1";
+		globalThis.fetch = Object.assign(
+			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+				if (String(input) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return originalFetch(input, init);
+				expect(new URLSearchParams(String(init?.body)).get("response")).toBe("challenge-token");
+				return Response.json({ success: true, hostname: challengeHostname, action: "auth" });
+			},
+			{ preconnect: originalFetch.preconnect }
+		);
+		try {
+			const before = messages.length;
+			const email = "challenged@example.com";
+			expect((await call("POST", "/customer/auth/request", undefined, { email })).error).toBe(1382);
+			expect(messages).toHaveLength(before);
+			expect((await call("POST", "/customer/auth/request", undefined, { email, turnstile_token: "challenge-token" })).error).toBe(0);
+			expect(messages).toHaveLength(before + 1);
+			const token = messages.at(-1)!.text.match(/#token=([A-Za-z0-9]{128})/)![1];
+			expect((await call("POST", "/customer/auth/verify", undefined, { token })).error).toBe(0);
+			challengeHostname = "shop.example.com";
+			const storeRequest = await Server.app.handle(
+				new Request("https://shop.example.com/api/v1/customer/auth/request", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ email: "store-challenged@example.com", turnstile_token: "challenge-token" }),
+				})
+			);
+			expect(((await storeRequest.json()) as Result).error).toBe(0);
+		} finally {
+			globalThis.fetch = originalFetch;
+			Settings.security.turnstile_enabled = false;
+			Settings.security.turnstile_secret_key = "";
+		}
+	});
+
 	test("requires the server email service and removes links when delivery fails", async () => {
 		Settings.email.enabled = false;
 		try {

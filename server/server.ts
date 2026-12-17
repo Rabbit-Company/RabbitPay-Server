@@ -8,7 +8,7 @@ import { Settings } from "./settings";
 import Utils from "./utils";
 import { ErrorCode } from "./errors";
 import * as WebInterface from "./web";
-import { clientIpMiddleware } from "./client-ip";
+import { clientIpMiddleware, HEALTH_PATHS } from "./client-ip";
 import { NumberingExhausted } from "./invoice-numbers";
 import { DocumentArchiveDamaged } from "./document-storage";
 import { Realtime } from "./realtime";
@@ -91,10 +91,25 @@ export namespace Server {
 			return await next();
 		});
 
+		app.use(async (ctx, next) => {
+			const path = new URL(ctx.req.url).pathname;
+			if (!HEALTH_PATHS.has(path)) return await next();
+			try {
+				const response = await next();
+				if (!response || response.status >= 400)
+					Logger.warn(`[HEALTH] ${ctx.req.method} ${path} returned ${response?.status ?? 500} from ${Utils.clientIp(ctx)}`);
+				return response;
+			} catch (error) {
+				Logger.warn(`[HEALTH] ${ctx.req.method} ${path} failed from ${Utils.clientIp(ctx)}: ${error}`);
+				throw error;
+			}
+		});
+
 		app.use(
 			logger({
 				logger: Logger,
 				logResponses: false,
+				excludePaths: ["/health", "/ping", ...HEALTH_PATHS],
 			})
 		);
 

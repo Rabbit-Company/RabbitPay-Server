@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { Api } from "./api";
 
 interface TurnstileApi {
 	render(element: HTMLElement, options: Record<string, unknown>): string | undefined;
@@ -47,6 +48,7 @@ export class TurnstileWidget {
 	}
 
 	mount() {
+		if (this.destroyed || this.ready || !this.element.isConnected) return;
 		this.ready = loadTurnstile()
 			.then((api) => {
 				if (this.destroyed || !this.element.isConnected) return false;
@@ -55,6 +57,7 @@ export class TurnstileWidget {
 				this.id =
 					api.render(this.element, {
 						sitekey: this.siteKey,
+						size: "flexible",
 						action: "auth",
 						callback: (token: string) => {
 							this.value = token;
@@ -82,6 +85,7 @@ export class TurnstileWidget {
 	}
 
 	async token(): Promise<string> {
+		if (!this.ready && this.element.isConnected) this.mount();
 		if (!this.ready || !(await this.ready) || this.destroyed || this.failed) throw new TurnstileError();
 		if (this.value) return this.value;
 		return new Promise<string>((resolve, reject) => {
@@ -103,4 +107,37 @@ export class TurnstileWidget {
 		if (this.api && this.id) this.api.remove(this.id);
 		this.id = null;
 	}
+}
+
+export function optionalTurnstile() {
+	const element = document.createElement("div");
+	element.hidden = true;
+	let destroyed = false;
+	let widget: TurnstileWidget | null = null;
+	const setup = Api.registration().then(({ turnstile_site_key }) => {
+		if (!turnstile_site_key || destroyed) return null;
+		widget = new TurnstileWidget(turnstile_site_key);
+		element.hidden = false;
+		element.append(widget.element);
+		requestAnimationFrame(() => widget?.mount());
+		return widget;
+	});
+	void setup.catch(() => {
+		if (destroyed) return;
+		element.hidden = false;
+		element.textContent = t("login.turnstile_unavailable");
+	});
+	return {
+		element,
+		async token() {
+			return (await setup)?.token();
+		},
+		reset() {
+			widget?.reset();
+		},
+		destroy() {
+			destroyed = true;
+			widget?.destroy();
+		},
+	};
 }

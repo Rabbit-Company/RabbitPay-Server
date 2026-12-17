@@ -5,8 +5,9 @@ import { countryName } from "../countries";
 import { privacyActions, profileEditor } from "../views/customer-profile";
 import { el, field } from "../dom";
 import { processorLabel, statusLabel, t, tn, type UiKey } from "../i18n";
-import { navigate } from "../router";
+import { navigate, onLeave } from "../router";
 import { reportError, toast } from "../ui";
+import { optionalTurnstile, TurnstileError } from "../turnstile";
 import { ErrorCode } from "../../../server/errors";
 import { StoreApi, type Quote, type QuoteLine } from "./api";
 import { cartLines, clearCart, forgetProducts, lineKey, removeFromCart, setQuantity } from "./cart";
@@ -206,6 +207,8 @@ export async function signInView(slug: string): Promise<HTMLElement> {
 
 export function signInCard(ctx: StoreContext, returnPath: string, heading: string, body: string): HTMLElement {
 	const email = el("input", { type: "email", required: true, autocomplete: "email", placeholder: "you@example.com", maxlength: "254" });
+	const captcha = optionalTurnstile();
+	onLeave(() => captcha.destroy());
 	const submit = el("button", { class: "sf-button sf-button-large sf-button-block", type: "submit" }, icon("mail", 18), t("shop.email_link"));
 	const card = el("div", { class: "sf-signin" });
 	const form = el(
@@ -215,24 +218,40 @@ export function signInCard(ctx: StoreContext, returnPath: string, heading: strin
 				event.preventDefault();
 				submit.disabled = true;
 				try {
+					const turnstileToken = await captcha.token();
 					await CustomerApi.requestLogin(email.value.trim(), {
 						store: ctx.store.slug,
 						return: returnPath,
+						turnstile_token: turnstileToken,
 					});
 					card.replaceChildren(
 						el("div", { class: "sf-empty-icon" }, icon("mail", 30)),
 						el("h2", {}, t("shop.check_email")),
 						el("p", { class: "sf-muted" }, t("shop.check_email_body", { email: email.value.trim() })),
-						el("button", { class: "sf-button sf-button-ghost", type: "button", onClick: () => card.replaceChildren(...initial) }, t("shop.use_other_email"))
+						el(
+							"button",
+							{
+								class: "sf-button sf-button-ghost",
+								type: "button",
+								onClick: () => {
+									card.replaceChildren(...initial);
+									captcha.reset();
+								},
+							},
+							t("shop.use_other_email")
+						)
 					);
 				} catch (error) {
-					reportError(error);
+					if (error instanceof TurnstileError) toast(error.message, "error");
+					else reportError(error);
 				} finally {
+					if (captcha.element.isConnected) captcha.reset();
 					submit.disabled = false;
 				}
 			},
 		},
 		field(t("login.email"), email),
+		captcha.element,
 		submit
 	);
 	const initial = [
