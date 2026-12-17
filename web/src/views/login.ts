@@ -1,12 +1,13 @@
 import { Api, ApiError, storeSession, type LegalInfo, type RegistrationMode, type SecondFactor, type SecondFactorChallenge } from "../api";
 import { el, field, input } from "../dom";
-import { navigate } from "../router";
+import { navigate, onLeave } from "../router";
 import { reportError, toast } from "../ui";
 import { authBrand, authFooter, authPage, passwordField } from "../auth-page";
 import { t } from "../i18n";
 import { formatDate } from "../money";
 import { checkPendingTerms, legalInfo, legalLinks, requiresTerms, resetLegalInfo } from "./legal";
 import { getSecurityKey, securityKeyCancelled, securityKeysSupported, type SecurityKeyRequestOptions } from "../webauthn";
+import { TurnstileError, TurnstileWidget } from "../turnstile";
 
 type Mode = "login" | "register";
 
@@ -39,11 +40,11 @@ function acceptanceText(legal: LegalInfo): (string | HTMLElement)[] {
 	return parts;
 }
 
-async function registrationMode(): Promise<RegistrationMode> {
+async function registrationConfig(): Promise<{ mode: RegistrationMode; turnstile_site_key: string | null }> {
 	try {
-		return (await Api.registration()).mode;
+		return await Api.registration();
 	} catch {
-		return "open";
+		return { mode: "open", turnstile_site_key: null };
 	}
 }
 
@@ -52,12 +53,13 @@ export async function loginView(): Promise<HTMLElement> {
 	const next = returnPath(params.get("next"));
 	const invitedEmail = params.get("email") ?? "";
 	const invitation = next.match(/^\/invite\/([A-Za-z0-9]{64})$/)?.[1];
-	const [registration, initialLegal] = await Promise.all([registrationMode(), currentLegal()]);
+	const [registration, initialLegal] = await Promise.all([registrationConfig(), currentLegal()]);
 	let legal = initialLegal;
-	const canRegister = registration !== "closed";
-	const needsInviteCode = registration === "invite" && !invitation;
+	const canRegister = registration.mode !== "closed";
+	const needsInviteCode = registration.mode === "invite" && !invitation;
 	const slot = el("div", { class: "auth-slot" });
 	let mode: Mode = canRegister && params.get("mode") === "register" ? "register" : "login";
+	let activeWidget: TurnstileWidget | null = null;
 
 	const email = input("email", { placeholder: "you@example.com", autocomplete: "username", required: true, maxlength: "254", value: invitedEmail });
 	const password = input("password", { placeholder: t("login.password_placeholder"), required: true });
@@ -66,6 +68,7 @@ export async function loginView(): Promise<HTMLElement> {
 
 	const switchTo = (target: Mode) => {
 		if (target === mode) return;
+		activeWidget?.destroy();
 		mode = target;
 		const query = new URLSearchParams(window.location.search);
 		if (mode === "register") query.set("mode", "register");
@@ -83,6 +86,9 @@ export async function loginView(): Promise<HTMLElement> {
 	};
 
 	const render = () => {
+		const captcha = registration.turnstile_site_key ? new TurnstileWidget(registration.turnstile_site_key) : null;
+		activeWidget = captcha;
+		requestAnimationFrame(() => captcha?.mount());
 		password.autocomplete = mode === "login" ? "current-password" : "new-password";
 		const code = input("text", { autocomplete: "one-time-code", placeholder: t("login.two_factor_placeholder") });
 		code.inputMode = "numeric";
@@ -94,10 +100,16 @@ export async function loginView(): Promise<HTMLElement> {
 		const acceptField = legal && requiresTerms(legal) ? el("label", { class: "legal-accept" }, acceptTerms, el("span", {}, ...acceptanceText(legal))) : null;
 
 		const signIn = async (factor?: SecondFactor) => {
-			const session = await Api.login(email.value.trim(), password.value, factor);
-			storeSession(session.token, session);
-			navigate(next);
-			void checkPendingTerms();
+			const token = await captcha?.token();
+			try {
+				const session = await Api.login(email.value.trim(), password.value, factor, token);
+				captcha?.destroy();
+				storeSession(session.token, session);
+				navigate(next);
+				void checkPendingTerms();
+			} finally {
+				if (captcha?.element.isConnected) captcha.reset();
+			}
 		};
 
 		const freshChallenge = async (): Promise<SecurityKeyRequestOptions | null> => {
@@ -118,7 +130,8 @@ export async function loginView(): Promise<HTMLElement> {
 				const request = options ?? (await freshChallenge());
 				if (request) await signIn({ credential: await getSecurityKey(request) });
 			} catch (error) {
-				if (!securityKeyCancelled(error)) reportError(error);
+				if (error instanceof TurnstileError) toast(error.message, "error");
+				else if (!securityKeyCancelled(error)) reportError(error);
 				else if (!automatic) toast(t("security_key.cancelled"), "info");
 			} finally {
 				keyButton.disabled = false;
@@ -141,20 +154,29 @@ export async function loginView(): Promise<HTMLElement> {
 
 					try {
 						if (mode === "register") {
-							await Api.register(email.value.trim(), password.value, {
-								invite: needsInviteCode ? inviteCode.value.trim() : undefined,
-								invitation,
-								...(legal && requiresTerms(legal) && acceptTerms.checked ? { accept_terms: true as const, legal_versions: legal.required_versions } : {}),
-							});
+							const token = await captcha?.token();
+							try {
+								await Api.register(email.value.trim(), password.value, {
+									invite: needsInviteCode ? inviteCode.value.trim() : undefined,
+									invitation,
+									turnstile_token: token,
+									...(legal && requiresTerms(legal) && acceptTerms.checked ? { accept_terms: true as const, legal_versions: legal.required_versions } : {}),
+								});
+							} finally {
+								captcha?.reset();
+							}
 							toast(t("login.account_created"), "success");
 						}
 
 						const value = code.value.trim();
 						await signIn(value ? { code: value } : undefined);
 					} catch (error) {
-						if (error instanceof ApiError && error.code === 1235) {
+						if (error instanceof TurnstileError) {
+							toast(error.message, "error");
+						} else if (error instanceof ApiError && error.code === 1235) {
 							resetLegalInfo();
 							legal = await currentLegal();
+							activeWidget?.destroy();
 							slot.replaceChildren(render());
 							reportError(error);
 						} else if (error instanceof ApiError && error.code === 1133) {
@@ -193,6 +215,7 @@ export async function loginView(): Promise<HTMLElement> {
 			field(t("login.password"), passwordInput, mode === "register" ? t("login.password_hint") : undefined),
 			mode === "register" ? acceptField : null,
 			mode === "login" ? codeField : null,
+			captcha?.element ?? null,
 			submit,
 			mode === "login" ? el("a", { class: "auth-forgot", href: "/account/password/reset" }, t("account.password_forgot")) : null,
 			mode === "login" ? keyButton : null
@@ -202,6 +225,7 @@ export async function loginView(): Promise<HTMLElement> {
 	};
 
 	slot.appendChild(render());
+	onLeave(() => activeWidget?.destroy());
 	const links = legal ? legalLinks(legal) : [];
 	return authPage(
 		slot,

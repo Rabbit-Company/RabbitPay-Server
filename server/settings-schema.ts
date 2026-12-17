@@ -82,6 +82,9 @@ export interface ServerSettings {
 		session_ttl: number;
 		credential_rate_limit: number;
 		credential_rate_window: number;
+		turnstile_enabled: boolean;
+		turnstile_site_key: string;
+		turnstile_secret_key: string;
 	};
 	registrations: {
 		mode: RegistrationMode;
@@ -259,7 +262,14 @@ export const DEFAULT_SETTINGS: ServerSettings = {
 		s3_secret_access_key: "",
 	},
 	access_logs: { online_days: 90, archive: true, retention_years: 2 },
-	security: { session_ttl: 3600, credential_rate_limit: 10, credential_rate_window: 900 },
+	security: {
+		session_ttl: 3600,
+		credential_rate_limit: 10,
+		credential_rate_window: 900,
+		turnstile_enabled: false,
+		turnstile_site_key: "",
+		turnstile_secret_key: "",
+	},
 	registrations: { mode: "open", max_accounts: 0 },
 	legal: {
 		operator_name: "",
@@ -736,6 +746,14 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{ key: "security.session_ttl", label: "Session lifetime", hint: "Seconds. Refreshed on every request.", kind: "number", min: 60 },
 			{ key: "security.credential_rate_limit", label: "Login attempts", hint: "Per client IP within the window below", kind: "number", min: 1, restart: true },
 			{ key: "security.credential_rate_window", label: "Login attempt window", hint: "Seconds", kind: "number", min: 1, restart: true },
+			{
+				key: "security.turnstile_enabled",
+				label: "Require Cloudflare Turnstile",
+				hint: "Protects sign in and registration. Add both keys before enabling.",
+				kind: "boolean",
+			},
+			{ key: "security.turnstile_site_key", label: "Turnstile site key", hint: "Public key for the server's public hostname", kind: "text" },
+			{ key: "security.turnstile_secret_key", label: "Turnstile secret key", hint: "Private key used to verify every challenge", kind: "secret" },
 		],
 	},
 	{

@@ -16,6 +16,7 @@ import { RegistrationRefused, claimRegistration, registrationGrant, registration
 import { pendingTerms, recordAcceptance, requiredVersions, requiresTerms, sameVersions, upcomingTerms } from "../../legal";
 import { exportAccount, exportResponse } from "../../account-data";
 import { accountByEmail, newAccountId, normalizeEmail } from "../../accounts";
+import { verifyTurnstile } from "../../turnstile";
 import { isEnabled, sendEmail } from "../../email/mailer";
 import { emailChangeEmail, emailChangedEmail, passwordChangedEmail, passwordResetEmail } from "../../email/templates";
 import { isUiLanguage, type UiLanguage } from "../../../web/src/i18n/dictionary";
@@ -25,6 +26,7 @@ import { Realtime } from "../../realtime";
 interface RegisterBody {
 	email?: string;
 	password?: string;
+	turnstile_token?: unknown;
 	invite?: unknown;
 	invitation?: unknown;
 	accept_terms?: unknown;
@@ -39,6 +41,7 @@ interface SecondFactorBody {
 interface LoginBody extends SecondFactorBody {
 	email?: string;
 	password?: string;
+	turnstile_token?: unknown;
 }
 
 interface PasswordAndSecondFactorBody extends SecondFactorBody {
@@ -145,7 +148,10 @@ const exportLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: "Too
 const registrationStatusLimit = rateLimit({ windowMs: 60 * 1000, max: 60, message: "Too many requests. Please slow down." });
 
 Server.app.get("/api/v1/auth/registration", registrationStatusLimit, async (ctx) => {
-	return Utils.ok(ctx, { mode: await registrationMode() });
+	return Utils.ok(ctx, {
+		mode: await registrationMode(),
+		turnstile_site_key: Settings.security.turnstile_enabled ? Settings.security.turnstile_site_key : null,
+	});
 });
 
 Server.app.post("/api/v1/auth/register", credentialLimit, async (ctx) => {
@@ -159,6 +165,8 @@ Server.app.post("/api/v1/auth/register", credentialLimit, async (ctx) => {
 	const email = normalizeEmail(data.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.PASSWORD_NOT_HASHED);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx));
+	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 
 	const grant = await registrationGrant({ email, invite: data.invite, invitation: data.invitation });
 	if (typeof grant === "number") return Utils.fail(ctx, grant);
@@ -206,6 +214,8 @@ Server.app.post("/api/v1/auth/login", credentialLimit, async (ctx) => {
 	const email = normalizeEmail(data.email);
 	if (!Validate.email(email)) return Utils.fail(ctx, ErrorCode.INVALID_EMAIL);
 	if (!Validate.password(data.password)) return Utils.fail(ctx, ErrorCode.INVALID_PASSWORD);
+	const turnstile = await verifyTurnstile(data.turnstile_token, Utils.clientIp(ctx));
+	if (turnstile !== "valid") return Utils.fail(ctx, turnstile === "unavailable" ? ErrorCode.TURNSTILE_UNAVAILABLE : ErrorCode.TURNSTILE_INVALID);
 
 	const account = await accountByEmail<AccountRow>(Database, email);
 

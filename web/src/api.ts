@@ -3067,7 +3067,7 @@ export const Api = {
 		return requestFile(`/projects/${uuid}/reports/financial/export${listQuery(options)}`, "financial-report.csv");
 	},
 	registration() {
-		return request<{ mode: RegistrationMode }>("GET", "/auth/registration");
+		return request<{ mode: RegistrationMode; turnstile_site_key: string | null }>("GET", "/auth/registration");
 	},
 
 	legal() {
@@ -3095,14 +3095,15 @@ export const Api = {
 		return requestDownload("/auth/export", "rabbitpay-data.json");
 	},
 
-	register(email: string, password: string, access: { invite?: string; invitation?: string } & Partial<LegalAcceptance> = {}) {
+	register(email: string, password: string, access: { invite?: string; invitation?: string; turnstile_token?: string } & Partial<LegalAcceptance> = {}) {
 		return request<{ username: string; email: string }>("POST", "/auth/register", { email, password: hashPassword(password), ...access });
 	},
 
-	login(email: string, password: string, factor?: SecondFactor) {
+	login(email: string, password: string, factor?: SecondFactor, turnstileToken?: string) {
 		return request<{ token: string; username: string; email: string; admin: boolean; expires_in: number }>("POST", "/auth/login", {
 			email,
 			password: hashPassword(password),
+			turnstile_token: turnstileToken,
 			...factor,
 		});
 	},

@@ -199,6 +199,8 @@ export enum Error {
 	DONATION_PAGE_NOT_FOUND = 1379,
 	INVALID_DONATION = 1380,
 	DONATIONS_UNAVAILABLE = 1381,
+	TURNSTILE_INVALID = 1382,
+	TURNSTILE_UNAVAILABLE = 1383,
 	INVALID_PAYMENT_DATE = 1302,
 	FILE_STORAGE_LIMIT_REACHED = 1303,
 	INVALID_FILE = 1304,
@@ -893,6 +895,8 @@ namespace Errors {
 		1358: { message: "This purchase order does not exist.", httpCode: 404 },
 		1359: { message: "This cannot be done while the purchase order is in its current state.", httpCode: 409 },
 		1360: { message: "Choose at least one unpaid received invoice in EUR for the payment file.", httpCode: 400 },
+		1382: { message: "Complete the security check and try again.", httpCode: 400 },
+		1383: { message: "The security check is temporarily unavailable. Please try again shortly.", httpCode: 503 },
 		1313: { message: "The folder cannot be moved there. A folder cannot go inside itself and folders nest at most 20 deep.", httpCode: 409 },
 		1285: { message: "The Idempotency-Key header takes 1 to 128 letters, digits, dots, colons, hyphens or underscores.", httpCode: 400 },
 		1286: {

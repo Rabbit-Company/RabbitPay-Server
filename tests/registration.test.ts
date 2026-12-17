@@ -188,4 +188,67 @@ describe("registration", () => {
 		await configure({ "registrations.max_accounts": 0 });
 		expect(await mode()).toBe("open");
 	});
+
+	test("Turnstile protects registration and login when enabled", async () => {
+		const missingKeys = await call("PATCH", "/api/v1/admin/settings", {
+			token: adminToken,
+			body: { values: { "security.turnstile_enabled": true } },
+		});
+		expect(missingKeys.error).toBe(1099);
+
+		await configure({
+			"security.turnstile_site_key": "site-key",
+			"security.turnstile_secret_key": "secret-key",
+			"security.turnstile_enabled": true,
+		});
+		const publicConfig = await call("GET", "/api/v1/auth/registration");
+		expect(publicConfig.data.turnstile_site_key).toBe("site-key");
+		expect((await call("GET", "/api/v1/admin/settings", { token: adminToken })).data.values["security.turnstile_secret_key"]).toBe("");
+		expect(
+			(
+				await call("PATCH", "/api/v1/admin/settings", {
+					token: adminToken,
+					body: { values: { "security.turnstile_secret_key": null } },
+				})
+			).error
+		).toBe(1099);
+		expect((await register("reg-protected")).error).toBe(1382);
+		expect((await call("POST", "/api/v1/auth/login", { body: { email: "reg-admin@example.com", password: password("reg-admin") } })).error).toBe(1382);
+
+		const originalFetch = globalThis.fetch;
+		let validation: Record<string, unknown> = { success: true, hostname: "127.0.0.1", action: "auth" };
+		let unavailable = false;
+		globalThis.fetch = Object.assign(
+			async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+				if (String(input) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return originalFetch(input, init);
+				if (unavailable) throw new Error("network unavailable");
+				const body = new URLSearchParams(String(init?.body));
+				expect(body.get("secret")).toBe("secret-key");
+				expect(body.get("response")).toBe("challenge-token");
+				return Response.json(validation);
+			},
+			{ preconnect: originalFetch.preconnect }
+		);
+		try {
+			unavailable = true;
+			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1383);
+			unavailable = false;
+			validation = { success: true, hostname: "wrong.example", action: "auth" };
+			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
+			validation = { success: true, hostname: "127.0.0.1", action: "wrong" };
+			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
+			validation = { success: false };
+			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(1382);
+			validation = { success: true, hostname: "127.0.0.1", action: "auth" };
+			expect((await register("reg-protected", { turnstile_token: "challenge-token" })).error).toBe(0);
+			const signedIn = await call("POST", "/api/v1/auth/login", {
+				body: { email: "reg-protected@example.com", password: password("reg-protected"), turnstile_token: "challenge-token" },
+			});
+			expect(signedIn.error).toBe(0);
+		} finally {
+			globalThis.fetch = originalFetch;
+			await configure({ "security.turnstile_enabled": false });
+		}
+		expect((await call("GET", "/api/v1/auth/registration")).data.turnstile_site_key).toBeNull();
+	});
 });

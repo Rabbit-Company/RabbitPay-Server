@@ -129,6 +129,10 @@ function acceptChanges(changes: Record<string, unknown>, stored: boolean): { acc
 export async function updateSettings(changes: Record<string, unknown>): Promise<SettingsProblem | null> {
 	const { accepted, problem } = acceptChanges(changes, true);
 	if (problem) return problem;
+	const enabled = accepted["security.turnstile_enabled"] ?? Settings.security.turnstile_enabled;
+	const siteKey = accepted["security.turnstile_site_key"] ?? Settings.security.turnstile_site_key;
+	const secretKey = accepted["security.turnstile_secret_key"] ?? Settings.security.turnstile_secret_key;
+	if (enabled && (!siteKey || !secretKey)) return { key: "security.turnstile_enabled", reason: "invalid" };
 
 	await store(accepted);
 	await reloadSettings();
