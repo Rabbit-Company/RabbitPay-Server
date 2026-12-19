@@ -15,7 +15,7 @@
 		"license:keygen": "bun run server/license-cli.ts keygen",
 		"db:copy": "bun run server/database-cli.ts copy",
 		"help:shots": "bun run tools/help-shots/run.ts",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p web",
+		"typecheck": "bun check && bun check -p web",
 		"format": "bun fmt",
 		"format:check": "bun fmt --check",
 		"build:web": "bun build web/index.html --outdir web/dist --minify --splitting --public-path=/ && bun build web/src/push-worker.ts --outfile web/dist/push-worker.js --minify && cp web/embed.js web/bimi.svg web/dist/ && cp web/favicon.svg web/dist/logo.svg",
@@ -39,12 +39,9 @@
 	},
 	"homepage": "https://github.com/Rabbit-Company/RabbitPay-Server#readme",
 	"devDependencies": {
-		"@types/bun": "^1.4.5",
+		"@types/bun": "^1.5.0",
 		"@types/nodemailer": "^8.0.2",
 		"@types/pdfkit": "^0.17.7"
-	},
-	"peerDependencies": {
-		"typescript": "latest"
 	},
 	"dependencies": {
 		"@rabbit-company/blake2b": "^2.1.0",
@@ -52,14 +49,14 @@
 		"@rabbit-company/openmetrics-client": "^2.0.1",
 		"@rabbit-company/qrcode": "^1.3.0",
 		"@rabbit-company/totp": "^1.0.1",
-		"@rabbit-company/web": "^0.22.1",
-		"@rabbit-company/web-middleware": "^0.22.1",
+		"@rabbit-company/web": "^0.22.2",
+		"@rabbit-company/web-middleware": "^0.22.2",
 		"bip32": "^5.0.1",
 		"bitcoinjs-lib": "^7.0.5",
 		"ethereumjs-wallet": "^1.0.2",
 		"highlight.js": "^11.13.0",
 		"livekit-client": "^2.26.3",
-		"nodemailer": "^10.6.7",
+		"nodemailer": "^10.6.8",
 		"pdfkit": "^0.21.0",
 		"tiny-secp256k1": "^2.2.5"
 	}
