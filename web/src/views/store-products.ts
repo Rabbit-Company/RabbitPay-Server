@@ -7,7 +7,9 @@ import {
 	type StoreAttribute,
 	type StoreCategory,
 	type StoreImage,
+	type StoreImageOption,
 	type StoreProductDetails,
+	type StoreProductOption,
 	type StoreState,
 } from "../api";
 import { el, emptyState, field, input, select, table } from "../dom";
@@ -23,6 +25,7 @@ import { slugify } from "../../../server/store/config";
 import { contentLanguages, languagePanels, MAX_STORE_IMAGE_BYTES, storeSection } from "./store";
 import { icon } from "../storefront/icons";
 import { applyStorePreviewTheme } from "../storefront/layout";
+import { variantEditor } from "./store-variants";
 
 const MAX_IMAGES = 12;
 
@@ -59,7 +62,7 @@ function statusPill(listed: boolean, published: boolean, embedOnly: boolean): HT
 
 type Visibility = "store" | "embed" | "hidden";
 
-function embedBlock(state: StoreState, product: string): HTMLElement {
+function embedBlock(state: StoreState, product: string, variants = false): HTMLElement {
 	const code = el("textarea", { class: "mono", rows: "3" }) as HTMLTextAreaElement;
 	code.readOnly = true;
 	code.value = embedSnippet(state, product);
@@ -83,6 +86,7 @@ function embedBlock(state: StoreState, product: string): HTMLElement {
 		"div",
 		{ class: "stack" },
 		field(t("store.embed_code"), code, state.config.embed_origins.length ? t("store.embed_code_hint") : t("store.embed_code_no_sites")),
+		variants ? el("p", { class: "field-hint" }, t("store.embed_variant_hint")) : null,
 		copy
 	);
 }
@@ -160,11 +164,13 @@ export async function storeProductsView(uuid: string): Promise<HTMLElement> {
 								el(
 									"td",
 									{},
-									product.stock === null
-										? el("span", { class: "muted" }, product.delivers_keys && !product.license ? "0" : t("store.stock_untracked"))
-										: product.stock === 0
-											? el("span", { class: "pill pill-overdue" }, t("items.out_of_stock"))
-											: el("span", { class: "mono" }, String(product.stock))
+									product.variants > 0
+										? el("span", { class: "muted" }, t("store.variant_count", { count: product.variants }))
+										: product.stock === null
+											? el("span", { class: "muted" }, product.delivers_keys && !product.license ? "0" : t("store.stock_untracked"))
+											: product.stock === 0
+												? el("span", { class: "pill pill-overdue" }, t("items.out_of_stock"))
+												: el("span", { class: "mono" }, String(product.stock))
 								),
 								el(
 									"td",
@@ -295,7 +301,24 @@ function attributeEditor(values: StoreAttribute[], known: { name: string; values
 	};
 }
 
-function imageManager(uuid: string, item: string, images: StoreImage[], editable: boolean) {
+function optionKey(option: StoreImageOption | null): string {
+	return option ? JSON.stringify([option.name, option.value]) : "";
+}
+
+function imageOptionChoices(options: StoreProductOption[]): { value: string; label: string }[] {
+	return [
+		{ value: "", label: t("store.image_all_variants") },
+		...options.flatMap((option) => option.values.map((value) => ({ value: optionKey({ name: option.name, value }), label: `${option.name}: ${value}` }))),
+	];
+}
+
+function readOptionKey(value: string): StoreImageOption | null {
+	if (!value) return null;
+	const [name, chosen] = JSON.parse(value) as [string, string];
+	return { name, value: chosen };
+}
+
+function imageManager(uuid: string, item: string, images: StoreImage[], editable: boolean, options: StoreProductOption[]) {
 	let current = [...images];
 	const grid = el("div", { class: "image-grid" });
 	const picker = input("file");
@@ -310,7 +333,7 @@ function imageManager(uuid: string, item: string, images: StoreImage[], editable
 			const saved = await Api.arrangeStoreProductImages(
 				uuid,
 				item,
-				current.map((image) => ({ uuid: image.uuid, alt: image.alt }))
+				current.map((image) => ({ uuid: image.uuid, alt: image.alt, option: image.option }))
 			);
 			current = saved.images;
 		} catch (error) {
@@ -325,6 +348,14 @@ function imageManager(uuid: string, item: string, images: StoreImage[], editable
 				const alt = input("text", { value: image.alt ?? "", maxlength: "200", placeholder: t("store.image_alt") });
 				alt.addEventListener("change", () => {
 					image.alt = alt.value.trim() || null;
+					void persistOrder();
+				});
+				const choices = imageOptionChoices(options);
+				const option =
+					options.length > 0 ? select(choices, choices.some((choice) => choice.value === optionKey(image.option)) ? optionKey(image.option) : "") : null;
+				if (option) option.disabled = !editable;
+				option?.addEventListener("change", () => {
+					image.option = readOptionKey(option.value);
 					void persistOrder();
 				});
 				const move = (delta: number) => {
@@ -344,6 +375,7 @@ function imageManager(uuid: string, item: string, images: StoreImage[], editable
 						"figcaption",
 						{},
 						alt,
+						option,
 						el(
 							"div",
 							{ class: "line-actions" },
@@ -522,6 +554,19 @@ function productEditor(
 
 	const attributes = attributeEditor(details.attributes, known);
 	const gross = grossOf(item.unit_price, item.tax_rate);
+	const variantsAllowed = !item.delivers_keys && !item.license && !item.keeps_stock;
+	const variants = variantEditor(details.options, details.variants, item, editable && variantsAllowed);
+	const savedOptions = JSON.stringify(details.options);
+	const stockSwitch = el("label", { class: "switch" }, tracked, el("span", {}, t("store.track_stock")));
+	const variantStockNote = el("p", { class: "muted" }, t("store.inventory_variants"));
+	const syncVariantStock = () => {
+		const withOptions = variants.hasOptions();
+		stockSwitch.hidden = withOptions;
+		variantStockNote.hidden = !withOptions;
+		stockFields.hidden = withOptions || !tracked.checked || item.delivers_keys || item.keeps_stock;
+	};
+	variants.onChange(syncVariantStock);
+	tracked.addEventListener("change", syncVariantStock);
 
 	const submit = el("button", { class: "button primary", type: "submit", disabled: !editable }, details.listed ? t("ui.save") : t("store.list_product"));
 	const unlist = details.listed
@@ -560,7 +605,12 @@ function productEditor(
 			class: "product-editor",
 			onSubmit: async (event) => {
 				event.preventDefault();
+				if (!variants.valid()) {
+					toast(t("store.options_invalid"), "error");
+					return;
+				}
 				submit.disabled = true;
+				const options = variantsAllowed ? variants.readOptions() : [];
 				try {
 					await Api.saveStoreProduct(uuid, item.uuid, {
 						name: storeName.value.trim() || null,
@@ -572,7 +622,7 @@ function productEditor(
 						summary: summary.value.trim() || null,
 						description: description.value.trim() || null,
 						compare_price: compare.value.trim() === "" ? null : toMinorUnits(Number(compare.value) || 0, currency),
-						stock: tracked.checked && !item.delivers_keys ? Math.max(0, Math.round(Number(stock.value) || 0)) : null,
+						stock: tracked.checked && !item.delivers_keys && options.length === 0 ? Math.max(0, Math.round(Number(stock.value) || 0)) : null,
 						allow_backorder: backorder.checked,
 						delivery_min_days: customDelivery.checked ? Number(minDays.value) || 0 : null,
 						delivery_max_days: customDelivery.checked ? Number(maxDays.value) || 0 : null,
@@ -580,9 +630,12 @@ function productEditor(
 						sort_order: Math.round(Number(sortOrder.value) || 0),
 						attributes: attributes.read(),
 						translations: translations.read(),
+						options,
+						variants: variantsAllowed ? variants.readVariants() : undefined,
 					});
 					toast(t("store.product_saved"), "success");
-					if (!details.listed) navigate(`/projects/${uuid}/store/products/${item.uuid}`, true);
+					if (!details.listed || JSON.stringify(options) !== savedOptions || options.length > 0)
+						navigate(`/projects/${uuid}/store/products/${item.uuid}`, true);
 				} catch (error) {
 					reportError(error);
 				} finally {
@@ -619,7 +672,16 @@ function productEditor(
 				"section",
 				{ class: "card stack" },
 				el("h2", {}, t("store.images")),
-				details.listed ? imageManager(uuid, item.uuid, details.images, editable) : el("p", { class: "muted" }, t("store.images_after_listing"))
+				details.listed
+					? imageManager(uuid, item.uuid, details.images, editable, details.options)
+					: el("p", { class: "muted" }, t("store.images_after_listing")),
+				details.options.length > 0 ? el("span", { class: "field-hint" }, t("store.image_option_hint")) : null
+			),
+			el(
+				"section",
+				{ class: "card stack" },
+				el("h2", {}, t("store.options")),
+				variantsAllowed ? variants.element : el("p", { class: "muted" }, t("store.options_unavailable"))
 			),
 			el("section", { class: "card stack" }, el("h2", {}, t("store.attributes")), el("p", { class: "muted" }, t("store.attributes_hint")), attributes.element)
 		),
@@ -636,7 +698,7 @@ function productEditor(
 				field(t("store.product_slug"), slug),
 				field(t("store.sort_order"), sortOrder, t("store.sort_order_hint")),
 				storeLink ? el("a", { href: storeLink, target: "_blank", rel: "noopener" }, t("store.view_in_store")) : null,
-				details.listed && details.published ? embedBlock(state, details.slug) : null
+				details.listed && details.published ? embedBlock(state, details.slug, details.options.length > 0) : null
 			),
 			el(
 				"section",
@@ -662,7 +724,8 @@ function productEditor(
 									" ",
 									el("a", { href: `/projects/${uuid}/inventory/items/${item.uuid}` }, t("store.inventory_stock_open"))
 								)
-							: el("label", { class: "switch" }, tracked, el("span", {}, t("store.track_stock"))),
+							: stockSwitch,
+				variantStockNote,
 				stockFields,
 				el("label", { class: "switch" }, backorder, el("span", {}, t("store.allow_backorder"))),
 				field(t("store.restock_at"), restock, t("store.restock_hint"))
@@ -680,6 +743,7 @@ function productEditor(
 	);
 
 	slug.addEventListener("input", () => (slug.value = slug.value.toLowerCase().replace(/[^a-z0-9-]/g, "-")));
+	syncVariantStock();
 	return el(
 		"div",
 		{ class: "stack" },

@@ -13,6 +13,7 @@ import { isSupplyType, isTaxCategory } from "../../tax";
 import { isUnitCode } from "../../measure-units";
 import { emptyStock, stockFor, type KeyStock } from "../../item-keys";
 import { removeStoreImages } from "../../store/images";
+import { archiveVariants, listedOptions, syncVariants } from "../../store/variants";
 import { defaultChoice, licensePrice, parseLicenseProduct, readLicenseProduct, type LicenseProduct } from "../../license-pricing";
 import { licenseSalesOpen } from "../../license-orders";
 import { isLicenseIssuer } from "../../license-signing";
@@ -35,9 +36,19 @@ interface ItemBody {
 	archived?: boolean;
 }
 
-function present(item: CatalogItemRow, stock: KeyStock | undefined = undefined) {
+type ListedItem = CatalogItemRow & { variant_of?: string | null; variant_count?: number | null };
+
+async function variantParent(itemId: string): Promise<string | null> {
+	const [row] = (await Database`SELECT parent FROM store_variants WHERE item = ${itemId}`) as { parent: string }[];
+	return row?.parent ?? null;
+}
+
+function present(row: ListedItem, stock: KeyStock | undefined = undefined) {
+	const { variant_of, variant_count, ...item } = row;
 	return {
 		...item,
+		variant_of: variant_of ?? null,
+		variants: Number(variant_count ?? 0),
 		archived: Boolean(item.archived),
 		delivers_keys: Boolean(item.delivers_keys),
 		license: parseLicenseProduct(item.license),
@@ -103,15 +114,20 @@ Server.app.get("/api/v1/projects/:uuid/items", Auth.required(), Permissions.requ
 	const search = query.get("search")?.trim() || null;
 	const archived = query.get("archived") === "1" ? 1 : 0;
 	const matching = search === null ? Database`` : Database`AND ${textSearch(Database, search, [Database`name`, Database`sku`, Database`description`])}`;
+	const variantFilter =
+		query.get("variants") === "0" ? Database`AND NOT EXISTS (SELECT 1 FROM store_variants v WHERE v.item = catalog_items.uuid)` : Database``;
 
 	const items = (await Database`
-		SELECT * FROM catalog_items
-		WHERE project = ${project.uuid} AND archived = ${archived} ${matching}
+		SELECT catalog_items.*,
+			(SELECT v.parent FROM store_variants v WHERE v.item = catalog_items.uuid) AS variant_of,
+			(SELECT COUNT(*) FROM store_variants v WHERE v.parent = catalog_items.uuid) AS variant_count
+		FROM catalog_items
+		WHERE project = ${project.uuid} AND archived = ${archived} ${matching} ${variantFilter}
 		ORDER BY name ASC, uuid ASC LIMIT ${limit} OFFSET ${offset}
-	`) as CatalogItemRow[];
+	`) as ListedItem[];
 
 	const [counted] = (await Database`
-		SELECT COUNT(*) AS count FROM catalog_items WHERE project = ${project.uuid} AND archived = ${archived} ${matching}
+		SELECT COUNT(*) AS count FROM catalog_items WHERE project = ${project.uuid} AND archived = ${archived} ${matching} ${variantFilter}
 	`) as { count: number }[];
 
 	const stock = await stockFor(
@@ -272,6 +288,7 @@ Server.app.patch("/api/v1/projects/:uuid/items/:item", Auth.required(), Permissi
 
 	const item = await findItem(project.uuid, itemId);
 	if (!item) return Utils.fail(ctx, ErrorCode.ITEM_NOT_FOUND);
+	if (await variantParent(itemId)) return Utils.fail(ctx, ErrorCode.ITEM_IS_VARIANT);
 
 	let data: ItemBody;
 	try {
@@ -301,15 +318,21 @@ Server.app.patch("/api/v1/projects/:uuid/items/:item", Auth.required(), Permissi
 		archived: data.archived === undefined ? item.archived : data.archived ? 1 : 0,
 	};
 
-	await Database`
-		UPDATE catalog_items SET
-			name = ${merged.name}, description = ${merged.description}, sku = ${merged.sku}, unit_price = ${merged.unit_price},
-			currency = ${merged.currency}, tax_rate = ${merged.tax_rate}, supply_type = ${merged.supply_type},
-			tax_category = ${merged.tax_category}, delivers_keys = ${merged.delivers_keys}, license = ${merged.license}, unit = ${merged.unit},
-			archived = ${merged.archived},
-			updated = ${Date.now()}
-		WHERE uuid = ${itemId}
-	`;
+	const options = await listedOptions(itemId);
+	if (options.length > 0 && (merged.delivers_keys || merged.license !== null)) return Utils.fail(ctx, ErrorCode.INVALID_ITEM);
+
+	await Database.begin(async (tx) => {
+		await tx`
+			UPDATE catalog_items SET
+				name = ${merged.name}, description = ${merged.description}, sku = ${merged.sku}, unit_price = ${merged.unit_price},
+				currency = ${merged.currency}, tax_rate = ${merged.tax_rate}, supply_type = ${merged.supply_type},
+				tax_category = ${merged.tax_category}, delivers_keys = ${merged.delivers_keys}, license = ${merged.license}, unit = ${merged.unit},
+				archived = ${merged.archived},
+				updated = ${Date.now()}
+			WHERE uuid = ${itemId}
+		`;
+		if (options.length > 0) await syncVariants(tx as never, { ...item, ...merged }, options, undefined);
+	});
 
 	await Audit.record(ctx, {
 		project: project.uuid,
@@ -337,6 +360,7 @@ Server.app.delete("/api/v1/projects/:uuid/items/:item", Auth.required(), Permiss
 
 	const item = await findItem(project.uuid, itemId);
 	if (!item) return Utils.fail(ctx, ErrorCode.ITEM_NOT_FOUND);
+	if (await variantParent(itemId)) return Utils.fail(ctx, ErrorCode.ITEM_IS_VARIANT);
 
 	const [used] = (await Database`SELECT COUNT(*) AS count FROM invoice_items WHERE item = ${itemId}`) as { count: number }[];
 	if (Number(used.count) > 0) return Utils.fail(ctx, ErrorCode.ITEM_IN_USE);
@@ -346,7 +370,10 @@ Server.app.delete("/api/v1/projects/:uuid/items/:item", Auth.required(), Permiss
 	if (Number(stocked.count) > 0) return Utils.fail(ctx, ErrorCode.ITEM_IN_USE);
 
 	const images = (await Database`SELECT uuid, storage_key FROM store_images WHERE item = ${itemId}`) as { uuid: string; storage_key: string }[];
-	await Database`DELETE FROM catalog_items WHERE uuid = ${itemId}`;
+	await Database.begin(async (tx) => {
+		await archiveVariants(tx as never, itemId);
+		await tx`DELETE FROM catalog_items WHERE uuid = ${itemId}`;
+	});
 	await removeStoreImages(images);
 
 	await Audit.record(ctx, {

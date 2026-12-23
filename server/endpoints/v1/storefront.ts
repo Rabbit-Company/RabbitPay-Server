@@ -29,14 +29,19 @@ import {
 	descendantsOf,
 	facetsFor,
 	listProducts,
+	hasOptions,
+	presentCard,
 	presentCards,
+	pricingFor,
 	productBySlug,
 	translatedRow,
+	variantRowsOf,
 	productsByItem,
 	PRODUCT_SORTS,
 	type ProductSort,
 } from "../../store/catalog";
 import { imagesOf } from "../../store/images";
+import { parseOptions, parseValues } from "../../store/variants";
 import {
 	checkoutCurrencies,
 	checkoutProblem,
@@ -261,11 +266,13 @@ Server.app.get("/api/v1/store/:slug/products/:product", browseLimit, async (ctx)
 	const language = (await shopperLanguage(ctx, store))?.code ?? null;
 	const row = translatedRow(found, (await productTexts([found.uuid], language)).get(found.uuid));
 
-	const [[card], images, attributes, categories] = await Promise.all([
+	const [[card], images, attributes, categories, variants, pricing] = await Promise.all([
 		presentCards(store, [found], language),
 		imagesOf([row.uuid]),
 		attributesOf([row.uuid]),
 		categoriesOf(store.project.uuid).then((list) => translatedCategories(store.project.uuid, list, language)),
+		hasOptions(found) ? variantRowsOf(store.project.uuid, [found.uuid]).then((grouped) => grouped.get(found.uuid) ?? []) : Promise.resolve([]),
+		pricingFor(store.project.currency, [found]),
 	]);
 
 	const trail = [];
@@ -297,7 +304,26 @@ Server.app.get("/api/v1/store/:slug/products/:product", browseLimit, async (ctx)
 	return Utils.ok(ctx, {
 		...card,
 		description: row.description,
-		images: (images.get(row.uuid) ?? []).map((image: StoreImageRow) => ({ uuid: image.uuid, url: imagePath(image), alt: image.alt })),
+		images: (images.get(row.uuid) ?? []).map((image: StoreImageRow) => ({
+			uuid: image.uuid,
+			url: imagePath(image),
+			alt: image.alt,
+			option: image.option_name !== null && image.option_value !== null ? { name: image.option_name, value: image.option_value } : null,
+		})),
+		options: hasOptions(found) ? parseOptions(found.options) : [],
+		variants: variants.map((variant) => {
+			const presented = presentCard(store, variant, pricing, [], new Map());
+			return {
+				uuid: variant.uuid,
+				values: parseValues(variant.option_values),
+				sku: variant.sku,
+				price: presented.price,
+				compare_price: presented.compare_price,
+				availability: presented.availability,
+				stock: presented.stock,
+				restock_at: presented.restock_at,
+			};
+		}),
 		attributes: (attributes.get(row.uuid) ?? []).map((attribute) => ({ name: attribute.attribute, value: attribute.attribute_value })),
 		trail,
 		related: await presentCards(store, related.slice(0, 4), language),

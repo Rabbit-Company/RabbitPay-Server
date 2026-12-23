@@ -929,6 +929,19 @@ export interface StoreProductRow {
 	delivery_max_days: number | null;
 	restock_at: number | null;
 	sort_order: number;
+	options: string | null;
+	created: number;
+	updated: number;
+}
+
+export interface StoreVariantRow {
+	item: string;
+	project: string;
+	parent: string;
+	option_values: string;
+	price: number | null;
+	stock: number | null;
+	sort_order: number;
 	created: number;
 	updated: number;
 }
@@ -955,6 +968,8 @@ export interface StoreImageRow {
 	sha256: string;
 	alt: string | null;
 	sort_order: number;
+	option_name: string | null;
+	option_value: string | null;
 	created: number;
 }
 

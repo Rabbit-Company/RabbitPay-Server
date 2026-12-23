@@ -12,6 +12,12 @@ import { StoreApi, type CartLine, type ProductDetails, type Quote } from "./api"
 import { couponBox, currencyChoice, loadProfile, shippingChoices, startingCurrency, summaryLines, totals } from "./checkout";
 import { icon } from "./icons";
 import { availabilityLabel, embedLayout, emptyBlock, priceBlock, quantityStepper, storeContext, type StoreContext } from "./layout";
+import { findVariant, variantPicker, withVariant } from "./variants";
+
+interface Selection {
+	product: string;
+	listeners: (() => void)[];
+}
 
 const MAX_QUANTITY = 100;
 
@@ -126,7 +132,7 @@ function signInStep(ctx: StoreContext, onSignedIn: () => void): HTMLElement {
 	return card;
 }
 
-async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: CustomerProfile, quantity: { value: number }, signOut: () => void) {
+async function detailsStep(ctx: StoreContext, selection: Selection, profile: CustomerProfile, quantity: { value: number }, signOut: () => void) {
 	const config = ctx.store.config;
 	const customer = customerForm(profile, config.checkout.business_customers);
 	const delivery = addressForm(profile.shipping ?? null, { prefix: "shipping" });
@@ -162,7 +168,7 @@ async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: 
 	const summary = el("div", { class: "sf-summary sf-embed-summary" });
 	const submit = el("button", { class: "sf-button sf-button-large sf-button-block", type: "submit" }, icon("lock", 18), t("shop.place_order"));
 
-	const lines = (): CartLine[] => [{ product: product.uuid, quantity: quantity.value, license: null }];
+	const lines = (): CartLine[] => [{ product: selection.product, quantity: quantity.value, license: null }];
 	let shipping: string | null = null;
 	let coupon: string | null = null;
 	// The page that embeds the checkout can suggest a currency, for example USD on a product sold in America.
@@ -212,6 +218,7 @@ async function detailsStep(ctx: StoreContext, product: ProductDetails, profile: 
 		submit.disabled = !quote.ready;
 	};
 	customer.onChange(() => void requote().catch(reportError));
+	selection.listeners.splice(0, selection.listeners.length, () => void requote().catch(reportError));
 	await requote();
 
 	return el(
@@ -317,9 +324,21 @@ export async function embedView(slug: string, productSlug: string): Promise<HTML
 		return layout;
 	}
 
-	const header = productHeader(product);
+	const header = el("div", {}, productHeader(product));
 	const quantity = { value: startingQuantity() };
 	const step = el("div");
+	const selection: Selection = { product: product.uuid, listeners: [] };
+	const params = new URLSearchParams(window.location.search);
+	const picker =
+		product.options.length > 0
+			? variantPicker(product, findVariant(product, params.get("variant")), (variant) => {
+					selection.product = variant?.uuid ?? product.uuid;
+					header.replaceChildren(productHeader(withVariant(product, variant)));
+					for (const listener of selection.listeners) listener();
+				})
+			: null;
+	picker?.element.classList.add("sf-embed-variants");
+	picker?.start();
 
 	if (product.license !== null) {
 		step.replaceChildren(
@@ -352,10 +371,10 @@ export async function embedView(slug: string, productSlug: string): Promise<HTML
 			step.replaceChildren(signInStep(ctx, () => void show().catch(reportError)));
 			return;
 		}
-		step.replaceChildren(await detailsStep(ctx, product, profile, quantity, () => void signOut()));
+		step.replaceChildren(await detailsStep(ctx, selection, profile, quantity, () => void signOut()));
 	};
 
-	content.replaceChildren(header, step);
+	content.replaceChildren(header, ...(picker ? [picker.element] : []), step);
 	await show();
 	tell({ type: "ready" });
 	return layout;

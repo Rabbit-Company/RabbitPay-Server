@@ -143,6 +143,12 @@ export interface StoreListedProduct {
 	summary: string | null;
 	stock: number | null;
 	image: string | null;
+	variants: number;
+}
+
+export interface StoreImageOption {
+	name: string;
+	value: string;
 }
 
 export interface StoreImage {
@@ -150,6 +156,28 @@ export interface StoreImage {
 	url: string;
 	alt: string | null;
 	byte_size: number;
+	option: StoreImageOption | null;
+}
+
+export interface StoreProductOption {
+	name: string;
+	values: string[];
+}
+
+export interface StoreVariant {
+	uuid: string;
+	values: string[];
+	sku: string | null;
+	price: number | null;
+	unit_price: number;
+	stock: number | null;
+}
+
+export interface StoreVariantInput {
+	values: string[];
+	sku?: string | null;
+	price?: number | null;
+	stock?: number | null;
 }
 
 export interface StoreAttribute {
@@ -192,9 +220,11 @@ export interface StoreProductDetails {
 	attributes: StoreAttribute[];
 	images: StoreImage[];
 	translations: Record<string, ProductText>;
+	options: StoreProductOption[];
+	variants: StoreVariant[];
 }
 
-export type StoreProductInput = Omit<StoreProductDetails, "item" | "listed" | "images">;
+export type StoreProductInput = Omit<StoreProductDetails, "item" | "listed" | "images" | "variants"> & { variants?: StoreVariantInput[] };
 
 export interface StoreAddress {
 	name: string | null;
@@ -2629,6 +2659,8 @@ export interface CatalogItem {
 	stock_kind?: StockKind | null;
 	stock_minimum?: number | null;
 	stock_quantity?: number | null;
+	variant_of?: string | null;
+	variants?: number;
 	created: number;
 	updated: number;
 }
@@ -3570,10 +3602,11 @@ export const Api = {
 		return request<null>("DELETE", `/projects/${uuid}/customers/${customer}`);
 	},
 
-	items(uuid: string, options: { search?: string; archived?: boolean; limit?: number; offset?: number } = {}) {
+	items(uuid: string, options: { search?: string; archived?: boolean; variants?: boolean; limit?: number; offset?: number } = {}) {
 		const query = new URLSearchParams();
 		if (options.search) query.set("search", options.search);
 		if (options.archived) query.set("archived", "1");
+		if (options.variants === false) query.set("variants", "0");
 		if (options.limit) query.set("limit", String(options.limit));
 		if (options.offset) query.set("offset", String(options.offset));
 		const suffix = query.toString() ? `?${query}` : "";
@@ -4017,11 +4050,11 @@ export const Api = {
 		return request<null>("DELETE", `/projects/${uuid}/store/products/${item}`);
 	},
 
-	addStoreProductImage(uuid: string, item: string, data: string, alt: string | null) {
-		return request<StoreImage>("POST", `/projects/${uuid}/store/products/${item}/images`, { data, alt });
+	addStoreProductImage(uuid: string, item: string, data: string, alt: string | null, option: StoreImageOption | null = null) {
+		return request<StoreImage>("POST", `/projects/${uuid}/store/products/${item}/images`, { data, alt, option });
 	},
 
-	arrangeStoreProductImages(uuid: string, item: string, images: { uuid: string; alt: string | null }[]) {
+	arrangeStoreProductImages(uuid: string, item: string, images: { uuid: string; alt: string | null; option?: StoreImageOption | null }[]) {
 		return request<StoreProductDetails>("PUT", `/projects/${uuid}/store/products/${item}/images`, { images });
 	},
 

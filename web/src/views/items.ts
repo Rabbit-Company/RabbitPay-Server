@@ -446,6 +446,7 @@ export async function itemsView(uuid: string): Promise<HTMLElement> {
 			const result = await Api.items(uuid, {
 				search: search.value.trim() || undefined,
 				archived: showArchived,
+				variants: false,
 				limit: PAGE_SIZE,
 				offset: controls.state.offset,
 			});
@@ -481,7 +482,7 @@ export async function itemsView(uuid: string): Promise<HTMLElement> {
 						formatQuantity(quantity, item.unit)
 					);
 				}
-				if (item.supply_type !== "goods" || item.delivers_keys || item.license || item.archived || !project.inventory) return "";
+				if (item.supply_type !== "goods" || item.delivers_keys || item.license || item.archived || item.variants || !project.inventory) return "";
 				return can(project, Permission.STOCK_EDIT)
 					? el("a", { class: "muted", href: `/projects/${uuid}/inventory?track=${item.uuid}` }, t("items.keep_stock"))
 					: "";
@@ -490,7 +491,19 @@ export async function itemsView(uuid: string): Promise<HTMLElement> {
 				el(
 					"tr",
 					{},
-					el("td", {}, el("strong", {}, item.name), item.description ? el("div", { class: "muted" }, item.description) : null),
+					el(
+						"td",
+						{},
+						el("strong", {}, item.name),
+						item.description ? el("div", { class: "muted" }, item.description) : null,
+						item.variants
+							? el(
+									"div",
+									{},
+									el("a", { class: "muted", href: `/projects/${uuid}/store/products/${item.uuid}` }, t("store.variant_count", { count: item.variants }))
+								)
+							: null
+					),
 					el("td", { class: "mono" }, item.sku ?? "-"),
 					el("td", { class: "mono" }, formatMoney(item.unit_price, item.currency)),
 					el("td", {}, describeTax(item)),

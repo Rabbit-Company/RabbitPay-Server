@@ -5,8 +5,9 @@ import { hostedOnly, readEnteredChoice, readLicenseChoice, smallestChoice, type 
 import { navigate, onLeave } from "../router";
 import { openLightbox } from "../lightbox";
 import { renderMarkdown } from "../../../server/markdown";
-import { StoreApi, type Facet, type ProductCard, type ProductDetails, type ProductPage } from "./api";
+import { StoreApi, type Facet, type ProductCard, type ProductDetails, type ProductPage, type ProductVariant } from "./api";
 import { addToCart } from "./cart";
+import { findVariant, variantName, variantPicker, withVariant } from "./variants";
 import { icon } from "./icons";
 import { cutoffLeft, deliveryWindow, describeWindow, duration, longDate, money } from "./format";
 import {
@@ -586,45 +587,88 @@ function licenseOptions(
 export async function productView(slug: string, productSlug: string): Promise<HTMLElement> {
 	const ctx = await storeContext(slug);
 	const product = await StoreApi.product(slug, productSlug);
+	const withOptions = product.options.length > 0;
 	let license: LicenseChoice | null = null;
+	let variant: ProductVariant | null = null;
 	let price = product.price;
 	let quantity = 1;
-	const maxQuantity = product.availability === "backorder" || product.stock === null ? null : product.stock;
-	const unavailable = product.availability === "out_of_stock";
+	const current = () => withVariant(product, variant);
+	const unavailable = () => (withOptions && !variant) || current().availability === "out_of_stock";
 
+	const addLabel = el("span", {});
 	const add = el(
 		"button",
 		{
 			class: "sf-button sf-button-large sf-add",
 			type: "button",
-			disabled: unavailable,
 			onClick: () => {
 				if (product.license && !license) return;
+				if (withOptions && !variant) return;
+				const view = current();
+				const name = variantName(product, variant);
 				addToCart(
 					slug,
 					{
-						product: product.uuid,
+						product: view.uuid,
 						slug: product.slug,
-						name: product.name,
-						image: product.images[0]?.url ?? null,
+						name,
+						image: view.images[0]?.url ?? null,
 						price,
 						currency: product.currency,
 						license,
 					},
 					quantity
 				);
-				showAdded(ctx, { ...product, price }, quantity);
+				showAdded(ctx, { ...view, name, price }, quantity);
 			},
 		},
 		icon("bag", 20),
-		unavailable ? t("shop.sold_out") : product.availability === "backorder" ? t("shop.preorder") : t("shop.add_to_cart")
+		addLabel
 	);
 
 	const livePrice = el("div", {}, priceBlock(product, true));
+	const galleryHost = el("div", { class: "sf-gallery-host" }, gallery(product));
+	const skuHost = el("div", {});
+	const availabilityHost = el("div", {});
+	const deliveryHost = el("div", {});
+	const stepperHost = el("div", { class: "sf-stepper-host" });
+	const renderState = (images = true) => {
+		const view = current();
+		const blocked = unavailable();
+		price = view.price;
+		add.disabled = blocked || (product.license !== null && license === null);
+		addLabel.textContent =
+			withOptions && !variant
+				? t("shop.variant_unavailable")
+				: view.availability === "out_of_stock"
+					? t("shop.sold_out")
+					: view.availability === "backorder"
+						? t("shop.preorder")
+						: t("shop.add_to_cart");
+		if (!product.license) livePrice.replaceChildren(priceBlock(view, true));
+		skuHost.replaceChildren(...(view.sku ? [el("span", { class: "sf-sku" }, `${t("shop.sku")} ${view.sku}`)] : []));
+		availabilityHost.replaceChildren(availabilityLabel(view));
+		deliveryHost.replaceChildren(...[deliveryPanel(ctx, view)].filter((node): node is HTMLElement => node !== null));
+		quantity = 1;
+		const max = view.availability === "backorder" || view.stock === null ? null : view.stock;
+		stepperHost.replaceChildren(...(blocked ? [] : [quantityStepper(1, max, (value) => (quantity = value))]));
+		if (images) galleryHost.replaceChildren(gallery(view));
+	};
+	let shownImages = "";
+	const picker = withOptions
+		? variantPicker(product, findVariant(product, new URLSearchParams(location.search).get("variant")), (next) => {
+				variant = next;
+				const key = current()
+					.images.map((image) => image.uuid)
+					.join();
+				renderState(key !== shownImages);
+				shownImages = key;
+			})
+		: null;
 	const options = product.license
 		? licenseOptions(slug, product, product.license, (choice, next) => {
 				license = choice;
-				add.disabled = unavailable || choice === null;
+				add.disabled = unavailable() || choice === null;
 				if (next === null) return;
 				price = next;
 				livePrice.replaceChildren(priceBlock({ ...product, price: next, compare_price: null }, true));
@@ -651,20 +695,21 @@ export async function productView(slug: string, productSlug: string): Promise<HT
 		el(
 			"div",
 			{ class: "sf-product-top" },
-			gallery(product),
+			galleryHost,
 			el(
 				"div",
 				{ class: "sf-product-info" },
 				product.category ? el("a", { class: "sf-card-category", href: ctx.link(`/c/${product.category.slug}`) }, product.category.name) : null,
 				el("h1", {}, product.name),
-				product.sku ? el("span", { class: "sf-sku" }, `${t("shop.sku")} ${product.sku}`) : null,
+				skuHost,
 				livePrice,
 				el("span", { class: "sf-muted sf-tax-note" }, product.tax_rate > 0 ? t("shop.includes_vat", { rate: product.tax_rate }) : t("shop.no_vat")),
 				product.summary ? el("p", { class: "sf-lead" }, product.summary) : null,
-				availabilityLabel(product),
-				deliveryPanel(ctx, product),
+				picker?.element ?? null,
+				availabilityHost,
+				deliveryHost,
 				options,
-				el("div", { class: "sf-buy" }, unavailable ? null : quantityStepper(1, maxQuantity, (value) => (quantity = value)), add),
+				el("div", { class: "sf-buy" }, stepperHost, add),
 				el(
 					"ul",
 					{ class: "sf-assurances" },
@@ -676,6 +721,8 @@ export async function productView(slug: string, productSlug: string): Promise<HT
 		el("div", { class: "sf-product-details" }, description, specs),
 		product.related.length ? section(t("shop.related"), null, productGrid(ctx, product.related)) : null
 	);
+	if (picker) picker.start();
+	else renderState(false);
 	return storeLayout(ctx, content, product.name);
 }
 

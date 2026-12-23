@@ -855,6 +855,36 @@ export const MIGRATIONS: Migration[] = [
 			await run(sql, dialect, [`ALTER TABLE accounts ADD COLUMN allowed_ips ${types.text("allowed_ips")}`]);
 		},
 	},
+	{
+		version: 70,
+		name: "store product variants",
+		up: async (sql, dialect) => {
+			const types = schemaTypes(dialect);
+			await run(sql, dialect, [
+				`ALTER TABLE store_products ADD COLUMN options ${types.text("options")}`,
+				`ALTER TABLE store_images ADD COLUMN option_name ${types.text("option_name")}`,
+				`ALTER TABLE store_images ADD COLUMN option_value ${types.text("option_value")}`,
+				`CREATE TABLE IF NOT EXISTS store_variants(
+					item ${types.text("item")} PRIMARY KEY,
+					project ${types.text("project")} NOT NULL,
+					parent ${types.text("parent")} NOT NULL,
+					option_values ${types.text("option_values")} NOT NULL,
+					price ${types.int64},
+					stock ${types.int64},
+					sort_order INTEGER NOT NULL DEFAULT 0,
+					created ${types.int64} NOT NULL,
+					updated ${types.int64} NOT NULL,
+					FOREIGN KEY (item) REFERENCES catalog_items(uuid) ON DELETE CASCADE,
+					FOREIGN KEY (project) REFERENCES projects(uuid) ON DELETE CASCADE,
+					FOREIGN KEY (parent) REFERENCES store_products(item) ON DELETE CASCADE,
+					UNIQUE(parent, option_values),
+					CHECK (price IS NULL OR price >= 0),
+					CHECK (stock IS NULL OR stock >= 0)
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_store_variants_parent ON store_variants(parent, sort_order)`,
+			]);
+		},
+	},
 ];
 
 export class SchemaTooNew extends Error {

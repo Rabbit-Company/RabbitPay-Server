@@ -60,6 +60,8 @@ export interface ProductCard {
 	sku: string | null;
 	currency: string;
 	price: number;
+	price_from: boolean;
+	has_options: boolean;
 	compare_price: number | null;
 	tax_rate: number;
 	featured: boolean;
@@ -75,12 +77,32 @@ export interface ProductCard {
 	created: number;
 }
 
+export interface ProductOption {
+	name: string;
+	values: string[];
+}
+
+export interface ProductVariant {
+	uuid: string;
+	values: string[];
+	sku: string | null;
+	price: number;
+	compare_price: number | null;
+	availability: Availability;
+	stock: number | null;
+	restock_at: number | null;
+}
+
+export type DetailImage = ProductImage & { uuid: string; option: { name: string; value: string } | null };
+
 export interface ProductDetails extends ProductCard {
 	description: string | null;
-	images: (ProductImage & { uuid: string })[];
+	images: DetailImage[];
 	attributes: { name: string; value: string }[];
 	trail: { slug: string; name: string }[];
 	related: ProductCard[];
+	options: ProductOption[];
+	variants: ProductVariant[];
 }
 
 export interface Facet {

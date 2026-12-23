@@ -795,7 +795,7 @@ export function productCard(ctx: StoreContext, product: ProductCard): HTMLElemen
 	for (const image of media.querySelectorAll("img")) image.loading = "lazy";
 
 	const quickAdd =
-		product.availability === "out_of_stock" || product.license
+		product.availability === "out_of_stock" || product.license || product.has_options
 			? null
 			: el(
 					"button",
@@ -837,7 +837,13 @@ export function productCard(ctx: StoreContext, product: ProductCard): HTMLElemen
 			el(
 				"div",
 				{ class: "sf-card-foot" },
-				el("div", {}, product.license ? el("span", { class: "sf-muted" }, t("shop.price_from")) : null, priceBlock(product), availabilityLabel(product)),
+				el(
+					"div",
+					{},
+					product.license || product.price_from ? el("span", { class: "sf-muted" }, t("shop.price_from")) : null,
+					priceBlock(product),
+					availabilityLabel(product)
+				),
 				quickAdd
 			)
 		)

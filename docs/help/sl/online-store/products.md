@@ -55,6 +55,20 @@ Dodajte specifikacije, na primer **Velikost** **A3**. Na strani izdelka so prika
 
 Po vsaki spremembi pritisnite **Shrani**.
 
+## Možnosti in različice
+
+Za izdelek v več barvah ali velikostih potrebujete samo en artikel. Pod **Možnosti** pritisnite **+ Dodaj možnost**, jo poimenujte, na primer **Barva**, in vnesite njene vrednosti, ločene z vejicami, na primer `Črna, Bela`. Dodate lahko do 3 možnosti, na primer **Velikost** z `S, M, L, XL`.
+
+RabbitPay ustvari različico za vsako kombinacijo, zato ti dve možnosti ustvarita 8 različic. Vsaka različica dobi svojo šifro, sestavljeno iz šifre artikla, na primer `MAJICA-CRNA-M`. Ceno pustite prazno, da velja cena artikla, ali vnesite drugo neto ceno. Za vsako različico vnesite zalogo ali pa jo pustite prazno, da se prodaja brez omejitve.
+
+Pritisnite **Shrani**. Kupci nato pred nakupom izberejo vsako možnost na strani izdelka in v vdelani blagajni. Cena, zaloga in fotografije se spremenijo z njihovo izbiro, račun pa navede različico, na primer `Majica (Črna, M)`.
+
+Fotografijo povežite z vrednostjo možnosti pod fotografijo, na primer **Barva: Črna**. Kupci, ki izberejo črno, te fotografije vidijo prve. Fotografije za **Vse različice** so vedno prikazane. Običajno zadostuje ena fotografija za vsako barvo.
+
+Različice so shranjene kot samostojni artikli, zato jih računi, zaloga in poročila štejejo vsako posebej. Pod **Artikli** niso navedene. Ime, ceno ali DDV spremenite na glavnem artiklu in vse različice mu sledijo. Odstranitev vrednosti umakne njene različice iz prodaje, že oddana naročila pa jih obdržijo.
+
+Možnosti niso na voljo za licenčne ključe, artikle, ki dostavljajo ključe, ali artikle v zalogi.
+
 ## Vsi izdelki na enem mestu
 
 Seznam filtrirajte po **Naprodaj**, po kategoriji ali z iskanjem. Seznam kaže ceno, ki jo plača kupec, zalogo in ali je izdelek izpostavljen.
@@ -70,5 +84,7 @@ Izdelek lahko prodajate na svoji spletni strani z gumbom za nakup, ki odpre blag
 3. Pritisnite **Kopiraj kodo za vdelavo** in kodo prilepite na mesto na svoji strani, kjer naj bo gumb.
 
 Kupci svoj e-poštni naslov potrdijo s 6-mestno kodo namesto s povezavo, zato blagajna ostane odprta. Plačila s kartico in PayPal se odprejo v novem zavihku, blagajna pa se sama posodobi, ko plačilo prispe.
+
+Pri izdelku z možnostmi jih kupci izberejo na blagajni. Da se takoj odpre ena različica, dodajte `data-rabbitpay-variant` z njeno šifro, na primer `data-rabbitpay-variant="MAJICA-CRNA-M"`.
 
 Blagajna uporablja barvno shemo trgovine. Da se ujema s temno ali svetlo stranjo, v kopirano kodo dodajte `data-rabbitpay-theme="dark"` ali `data-rabbitpay-theme="light"`, ali `auto`, da sledi napravi kupca.

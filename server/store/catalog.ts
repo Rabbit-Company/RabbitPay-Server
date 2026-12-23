@@ -11,6 +11,7 @@ import { productTexts, translatedCategories, type ProductText } from "./translat
 import type { Availability } from "./config";
 import type { CatalogItemRow, StoreAttributeRow, StoreCategoryRow, StoreImageRow, StoreProductRow } from "../database/models";
 import { searchPatterns, textLike } from "../text-search";
+import { imagesForVariant, parseOptions, parseValues, variantLabel } from "./variants";
 
 export const LOW_STOCK = 5;
 export const MAX_FILTER_VALUES = 50;
@@ -23,6 +24,9 @@ export type ProductRow = CatalogItemRow &
 		store_sort: number;
 		store_created: number;
 		available: number | null;
+		options: string | null;
+		variant_of: string | null;
+		option_values: string | null;
 	};
 
 export type { Availability };
@@ -60,21 +64,38 @@ export function needsShipping(item: Pick<CatalogItemRow, "supply_type" | "delive
 	return item.supply_type === "goods" && !item.delivers_keys;
 }
 
-function availableColumn(sql: SQL) {
+function availableColumn(sql: SQL, manual = sql`sp.stock`) {
 	return sql`CASE WHEN c.license IS NOT NULL THEN NULL
 		WHEN c.delivers_keys = 1
 		THEN (SELECT COUNT(*) FROM item_keys k WHERE k.item = c.uuid AND k.status = 'available')
 		WHEN c.stock_kind IS NOT NULL THEN ${sellableUnits(sql)}
-		ELSE sp.stock END`;
+		ELSE ${manual} END`;
 }
 
 function selectProducts(sql: SQL) {
 	return sql`
 		SELECT c.*, sp.name AS store_name, sp.store_category, sp.slug, sp.published, sp.embed_only, sp.featured, sp.summary, sp.description, sp.compare_price, sp.stock,
 			sp.allow_backorder, sp.delivery_min_days, sp.delivery_max_days, sp.restock_at, sp.sort_order AS store_sort, sp.created AS store_created,
-			${availableColumn(sql)} AS available
+			sp.options, NULL AS variant_of, NULL AS option_values, ${availableColumn(sql)} AS available
 		FROM store_products sp JOIN catalog_items c ON c.uuid = sp.item
 	`;
+}
+
+function selectVariants(sql: SQL) {
+	return sql`
+		SELECT c.*, sp.name AS store_name, sp.store_category, sp.slug, sp.published, sp.embed_only, sp.featured, sp.summary, sp.description,
+			CASE WHEN sp.compare_price > c.unit_price THEN sp.compare_price ELSE NULL END AS compare_price, v.stock,
+			sp.allow_backorder, sp.delivery_min_days, sp.delivery_max_days, sp.restock_at, v.sort_order AS store_sort, sp.created AS store_created,
+			sp.options, v.parent AS variant_of, v.option_values, ${availableColumn(sql, sql`v.stock`)} AS available
+		FROM store_variants v
+		JOIN store_products sp ON sp.item = v.parent
+		JOIN catalog_items c ON c.uuid = v.item
+		JOIN catalog_items pc ON pc.uuid = v.parent
+	`;
+}
+
+export function hasOptions(row: Pick<ProductRow, "options" | "variant_of">): boolean {
+	return row.variant_of === null && parseOptions(row.options).length > 0;
 }
 
 function normalized(row: ProductRow): ProductRow {
@@ -195,7 +216,49 @@ export async function productsByItem(projectId: string, itemIds: string[]): Prom
 	const rows = (await Database`
 		${selectProducts(Database)} WHERE sp.project = ${projectId} AND sp.item IN ${Database(itemIds)} AND sp.published = 1 AND c.archived = 0
 	`) as ProductRow[];
-	return new Map(rows.map((row) => [row.uuid, normalized(row)]));
+	const variants = (await Database`
+		${selectVariants(Database)} WHERE v.project = ${projectId} AND v.item IN ${Database(itemIds)} AND sp.published = 1 AND c.archived = 0 AND pc.archived = 0
+	`) as ProductRow[];
+	return new Map([...rows, ...variants].map((row) => [row.uuid, normalized(row)]));
+}
+
+export async function variantRowsOf(projectId: string, parents: string[]): Promise<Map<string, ProductRow[]>> {
+	const grouped = new Map<string, ProductRow[]>();
+	if (parents.length === 0) return grouped;
+	const rows = (await Database`
+		${selectVariants(Database)} WHERE v.project = ${projectId} AND v.parent IN ${Database(parents)} AND c.archived = 0
+		ORDER BY v.sort_order ASC, v.item ASC
+	`) as ProductRow[];
+	for (const row of rows) {
+		const list = grouped.get(row.variant_of!) ?? [];
+		list.push(normalized(row));
+		grouped.set(row.variant_of!, list);
+	}
+	return grouped;
+}
+
+export function listingOf(row: Pick<ProductRow, "uuid" | "variant_of">): string {
+	return row.variant_of ?? row.uuid;
+}
+
+export function variantDisplayName(row: Pick<ProductRow, "name" | "store_name" | "option_values">, text?: Pick<ProductText, "name">): string {
+	const label = variantLabel(parseValues(row.option_values));
+	const base = text?.name ?? row.store_name;
+	return base ? `${base} (${label})` : row.name;
+}
+
+export function imagesOfRow(images: StoreImageRow[], row: Pick<ProductRow, "options" | "option_values" | "variant_of">): StoreImageRow[] {
+	return imagesForVariant(images, parseOptions(row.options), row.variant_of ? parseValues(row.option_values) : null);
+}
+
+const AVAILABILITY_RANK: Record<Availability, number> = { in_stock: 3, low_stock: 2, backorder: 1, out_of_stock: 0 };
+
+export function combinedAvailability(rows: ProductRow[]): { availability: Availability; stock: number | null; restock_at: number | null } {
+	if (rows.length === 0) return { availability: "out_of_stock", stock: 0, restock_at: null };
+	const best = rows.map((row) => availabilityOf(row)).reduce((top, next) => (AVAILABILITY_RANK[next] > AVAILABILITY_RANK[top] ? next : top));
+	const stock = rows.some((row) => row.available === null) ? null : rows.reduce((sum, row) => sum + Math.max(row.available ?? 0, 0), 0);
+	const restocks = rows.map((row) => row.restock_at).filter((value): value is number => value !== null);
+	return { availability: best, stock, restock_at: restocks.length ? Math.min(...restocks) : null };
 }
 
 export async function attributesOf(itemIds: string[]): Promise<Map<string, StoreAttributeRow[]>> {
@@ -212,8 +275,18 @@ export async function attributesOf(itemIds: string[]): Promise<Map<string, Store
 	return grouped;
 }
 
-export function presentCard(store: LoadedStore, row: ProductRow, pricing: Pricing, images: StoreImageRow[], categories: Map<string, StoreCategoryRow>) {
-	const net = convertedPrice(row, pricing.currency, pricing.rates);
+export function presentCard(
+	store: LoadedStore,
+	row: ProductRow,
+	pricing: Pricing,
+	images: StoreImageRow[],
+	categories: Map<string, StoreCategoryRow>,
+	variants: ProductRow[] | null = null
+) {
+	const cheapest = variants && variants.length > 0 ? variants.reduce((low, next) => (next.unit_price < low.unit_price ? next : low)) : null;
+	const combined = variants ? combinedAvailability(variants) : null;
+	const priced = cheapest ? { ...row, unit_price: cheapest.unit_price } : row;
+	const net = convertedPrice(priced, pricing.currency, pricing.rates);
 	const tax = taxRateFor(store, row, null);
 	const compare = row.compare_price === null ? null : convertedPrice({ ...row, unit_price: row.compare_price }, pricing.currency, pricing.rates);
 	const category = row.store_category ? categories.get(row.store_category) : undefined;
@@ -224,8 +297,10 @@ export function presentCard(store: LoadedStore, row: ProductRow, pricing: Pricin
 		summary: row.summary,
 		sku: row.sku,
 		currency: net === null ? row.currency : pricing.currency,
-		price: net === null ? grossOf(row.unit_price, tax.rate) : grossOf(net, tax.rate),
-		compare_price: compare,
+		price: net === null ? grossOf(priced.unit_price, tax.rate) : grossOf(net, tax.rate),
+		price_from: Boolean(variants && new Set(variants.map((variant) => variant.unit_price)).size > 1),
+		has_options: variants !== null,
+		compare_price: cheapest && row.compare_price !== null && row.compare_price <= cheapest.unit_price ? null : compare,
 		tax_rate: tax.rate,
 		featured: Boolean(row.featured),
 		digital: Boolean(row.delivers_keys) || row.supply_type !== "goods",
@@ -233,9 +308,9 @@ export function presentCard(store: LoadedStore, row: ProductRow, pricing: Pricin
 		category: category ? { uuid: category.uuid, slug: category.slug, name: category.name } : null,
 		image: images[0] ? { url: imagePath(images[0]), alt: images[0].alt } : null,
 		hover_image: images[1] ? { url: imagePath(images[1]), alt: images[1].alt } : null,
-		availability: availabilityOf(row),
-		stock: row.available,
-		restock_at: row.restock_at,
+		availability: combined?.availability ?? availabilityOf(row),
+		stock: combined ? combined.stock : row.available,
+		restock_at: combined ? (combined.restock_at ?? row.restock_at) : row.restock_at,
 		delivery: {
 			min_days: row.delivery_min_days ?? store.config.delivery.min_days,
 			max_days: row.delivery_max_days ?? store.config.delivery.max_days,
@@ -258,7 +333,7 @@ export function translatedRow(row: ProductRow, text: ProductText | undefined): P
 }
 
 export async function presentCards(store: LoadedStore, rows: ProductRow[], language: string | null = null) {
-	const [pricing, images, categories, texts] = await Promise.all([
+	const [pricing, images, categories, texts, variants] = await Promise.all([
 		pricingFor(store.project.currency, rows),
 		imagesOf(rows.map((row) => row.uuid)),
 		categoriesOf(store.project.uuid).then((list) => translatedCategories(store.project.uuid, list, language)),
@@ -266,7 +341,20 @@ export async function presentCards(store: LoadedStore, rows: ProductRow[], langu
 			rows.map((row) => row.uuid),
 			language
 		),
+		variantRowsOf(
+			store.project.uuid,
+			rows.filter(hasOptions).map((row) => row.uuid)
+		),
 	]);
 	const byId = new Map(categories.map((category) => [category.uuid, category]));
-	return rows.map((row) => presentCard(store, translatedRow(row, texts.get(row.uuid)), pricing, images.get(row.uuid) ?? [], byId));
+	return rows.map((row) =>
+		presentCard(
+			store,
+			translatedRow(row, texts.get(row.uuid)),
+			pricing,
+			imagesOfRow(images.get(row.uuid) ?? [], row),
+			byId,
+			hasOptions(row) ? (variants.get(row.uuid) ?? []) : null
+		)
+	);
 }

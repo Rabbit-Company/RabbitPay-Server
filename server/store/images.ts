@@ -33,7 +33,8 @@ export async function storeImage(
 	item: string | null,
 	image: { type: string; bytes: Buffer },
 	alt: string | null,
-	sortOrder: number
+	sortOrder: number,
+	option: { name: string; value: string } | null = null
 ): Promise<StoreImageRow> {
 	const uuid = crypto.randomUUID();
 	const key = `store/${projectId}/${kind}/${uuid}`;
@@ -42,8 +43,9 @@ export async function storeImage(
 	const created = Date.now();
 	try {
 		await Database`
-			INSERT INTO store_images(uuid, project, item, kind, storage_key, content_type, byte_size, sha256, alt, sort_order, created)
-			VALUES(${uuid}, ${projectId}, ${item}, ${kind}, ${key}, ${image.type}, ${image.bytes.length}, ${sha256}, ${alt}, ${sortOrder}, ${created})
+			INSERT INTO store_images(uuid, project, item, kind, storage_key, content_type, byte_size, sha256, alt, sort_order, option_name, option_value, created)
+			VALUES(${uuid}, ${projectId}, ${item}, ${kind}, ${key}, ${image.type}, ${image.bytes.length}, ${sha256}, ${alt}, ${sortOrder},
+				${option?.name ?? null}, ${option?.value ?? null}, ${created})
 		`;
 	} catch (err) {
 		await documentStorage().remove(key);
@@ -60,6 +62,8 @@ export async function storeImage(
 		sha256,
 		alt,
 		sort_order: sortOrder,
+		option_name: option?.name ?? null,
+		option_value: option?.value ?? null,
 		created,
 	};
 }

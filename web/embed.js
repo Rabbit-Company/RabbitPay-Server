@@ -34,6 +34,10 @@
 		var query = [];
 		var quantity = Number(settings.quantity);
 		if (Number.isInteger(quantity) && quantity > 1) query.push("quantity=" + quantity);
+		if (settings.variant) {
+			if (typeof settings.variant !== "string" || settings.variant.length > 64) throw new Error("RabbitPay: the variant must be its SKU");
+			query.push("variant=" + encodeURIComponent(settings.variant));
+		}
 		query.push("lang=" + encodeURIComponent(settings.language || "en"));
 		if (settings.currency) {
 			if (!/^[A-Za-z]{3}$/.test(settings.currency)) throw new Error('RabbitPay: the currency must be a code such as "USD"');
@@ -198,6 +202,7 @@
 				store: element.getAttribute("data-rabbitpay-store") || undefined,
 				product: product,
 				quantity: element.getAttribute("data-rabbitpay-quantity") || undefined,
+				variant: element.getAttribute("data-rabbitpay-variant") || undefined,
 				language: element.getAttribute("data-rabbitpay-language") || undefined,
 				currency: element.getAttribute("data-rabbitpay-currency") || undefined,
 				theme: theme,

@@ -55,6 +55,20 @@ Add specifications such as **Size** **A3**. They are shown on the product page a
 
 Press **Save** after every change.
 
+## Options and variants
+
+A product sold in several colors or sizes needs only one item. Under **Options**, press **+ Add an option**, name it, for example **Color**, and enter its values separated by commas, for example `Black, White`. Add up to 3 options, such as **Size** with `S, M, L, XL`.
+
+RabbitPay makes a variant for every combination, so these two options make 8 variants. Each variant gets its own SKU, built from the item's SKU, for example `TSHIRT-BLACK-M`. Leave its price empty to use the item price, or enter a different net price. Enter stock for each variant, or leave it empty to sell it without limit.
+
+Press **Save**. Customers then pick each option on the product page and in the embed checkout before they buy. The price, stock and photos change with their choice, and the invoice names the variant, for example `T-shirt (Black, M)`.
+
+Link a photo to an option value under the photo, for example **Color: Black**. Customers who pick black see those photos first. Photos for **All variants** are always shown. One photo per color is usually enough.
+
+Variants are kept as items of their own, so invoices, stock and reports count each one. They are not listed under **Items**. Change their name, price or VAT on the main item and every variant follows. Removing a value takes its variants off sale, and orders already placed keep them.
+
+Options are not available for license keys, items that deliver keys or items kept in inventory.
+
 ## All products at a glance
 
 Filter the list by **For sale**, by category or by search. The list shows the price customers pay, the stock and whether a product is featured.
@@ -70,5 +84,7 @@ You can sell a product from your own website, with a buy button that opens the c
 3. Press **Copy embed code** and paste the code into your site where the button should be.
 
 Buyers confirm their email with a 6-digit code instead of a link, so the checkout stays open. Card and PayPal payments open in a new tab and the checkout updates by itself once the payment arrives.
+
+For a product with options, buyers choose them in the checkout. To open one variant straight away, add `data-rabbitpay-variant` with its SKU, for example `data-rabbitpay-variant="TSHIRT-BLACK-M"`.
 
 The checkout uses the store's color scheme. To match a dark or light site, add `data-rabbitpay-theme="dark"` or `data-rabbitpay-theme="light"` to the copied code, or `auto` to follow the buyer's device.

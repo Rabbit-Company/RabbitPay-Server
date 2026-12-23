@@ -1322,6 +1322,72 @@ body.sf-locked {
 .sf-license-options .sf-warning {
 	grid-column: 1 / -1;
 }
+.sf-variant-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+.sf-option-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+.sf-option-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	font-size: 0.9rem;
+}
+.sf-option-value {
+	color: var(--muted);
+}
+.sf-option-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+.sf-option {
+	min-width: 3rem;
+	padding: 0.5rem 0.9rem;
+	border: 1px solid var(--sf-line);
+	border-radius: calc(var(--sf-radius) * 0.7);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-size: 0.9rem;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		border-color 0.15s ease,
+		background 0.15s ease,
+		color 0.15s ease;
+}
+.sf-option:hover {
+	border-color: var(--accent);
+}
+.sf-option:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.sf-option[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--accent-text);
+}
+.sf-option.sf-option-unavailable {
+	color: var(--muted);
+	text-decoration: line-through;
+	background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+.sf-option.sf-option-unavailable[aria-pressed="true"] {
+	border-color: var(--muted);
+	background: color-mix(in srgb, var(--muted) 18%, var(--surface));
+	color: var(--text);
+}
+.sf-embed-variants {
+	padding-top: 1rem;
+	border-top: 1px solid var(--sf-line);
+}
 .sf-add {
 	flex: 1;
 	min-width: 200px;

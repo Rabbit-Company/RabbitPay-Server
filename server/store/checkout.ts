@@ -8,7 +8,21 @@ import { convertedPrice, customAmountRate, sellerOf } from "../pos-sale";
 import { isCustomerType, suggestTax, type BuyerTax } from "../tax";
 import { imagesOf } from "./images";
 import { productTexts } from "./translations";
-import { availabilityOf, grossOf, needsShipping, pricingFor, productsByItem, storeNameOf, taxRateFor, type Availability, type ProductRow } from "./catalog";
+import {
+	availabilityOf,
+	grossOf,
+	hasOptions,
+	imagesOfRow,
+	listingOf,
+	needsShipping,
+	pricingFor,
+	productsByItem,
+	storeNameOf,
+	taxRateFor,
+	type Availability,
+	type ProductRow,
+	variantDisplayName,
+} from "./catalog";
 import { imagePath, type LoadedStore } from "./store";
 import { couponIssue, grossDiscountOf, productsOf, type CouponIssue } from "./coupons";
 import type { StoreShippingOption } from "./config";
@@ -272,11 +286,8 @@ export async function quoteCart(
 	const rows = found.map((line) => products.get(line.product)!);
 	const [pricing, images, texts] = await Promise.all([
 		pricingFor(store.project.currency, rows),
-		imagesOf(rows.map((row) => row.uuid)),
-		productTexts(
-			rows.map((row) => row.uuid),
-			language === store.config.language ? null : language
-		),
+		imagesOf(rows.map(listingOf)),
+		productTexts(rows.map(listingOf), language === store.config.language ? null : language),
 	]);
 	const tax = buyerOf(buyer);
 	// Prices, shipping thresholds and coupons are set in the store currency. A quote in another currency
@@ -294,7 +305,12 @@ export async function quoteCart(
 
 	for (const line of found) {
 		const row = products.get(line.product)!;
-		const name = texts.get(row.uuid)?.name ?? (language === store.config.language ? row.name : storeNameOf(row));
+		const listing = listingOf(row);
+		const name = row.variant_of
+			? language === store.config.language
+				? row.name
+				: variantDisplayName(row, texts.get(listing))
+			: (texts.get(row.uuid)?.name ?? (language === store.config.language ? row.name : storeNameOf(row)));
 		const license = parseLicenseProduct(row.license);
 		const choice = license ? readLicenseChoice(license, line.license) : null;
 		const tooSmall = license && !choice ? readEnteredChoice(license, line.license) : null;
@@ -308,21 +324,21 @@ export async function quoteCart(
 		const issue: LineIssue =
 			license && !licenseOpen
 				? "unavailable"
-				: license && !choice
+				: (license && !choice) || hasOptions(row)
 					? "configuration"
 					: availability === "out_of_stock"
 						? row.available === 0
 							? "unavailable"
 							: "insufficient"
 						: null;
-		const firstImage = images.get(row.uuid)?.[0];
+		const firstImage = imagesOfRow(images.get(listing) ?? [], row)[0];
 		const gross = unitGross * line.quantity;
 		baseTotals.push(baseUnitGross * line.quantity);
 
 		quoted.push({
 			product: row.uuid,
 			slug: row.slug,
-			name: texts.get(row.uuid)?.name ?? storeNameOf(row),
+			name: row.variant_of ? variantDisplayName(row, texts.get(listing)) : (texts.get(row.uuid)?.name ?? storeNameOf(row)),
 			sku: row.sku,
 			image: firstImage ? imagePath(firstImage) : null,
 			quantity: line.quantity,
@@ -369,7 +385,8 @@ export async function quoteCart(
 	const requiresShipping = rows.some(needsShipping);
 	// A coupon limited to some products counts its minimum and its discount on those lines only.
 	const scope = coupon ? await productsOf(coupon) : null;
-	const coveredIndexes = quoted.map((line, index) => (scope && !scope.has(line.product) ? -1 : index)).filter((index) => index >= 0);
+	const covered = (product: string) => !scope || scope.has(product) || scope.has(products.get(product)?.variant_of ?? product);
+	const coveredIndexes = quoted.map((line, index) => (covered(line.product) ? index : -1)).filter((index) => index >= 0);
 	const coveredTotal = coveredIndexes.reduce((sum, index) => sum + quoted[index]!.total, 0);
 	const baseCoveredTotal = coveredIndexes.reduce((sum, index) => sum + baseTotals[index]!, 0);
 	const issue = coupon
@@ -485,9 +502,13 @@ export async function takeStock(projectId: string, rows: Map<string, ProductRow>
 	for (const line of lines) {
 		const row = rows.get(line.product);
 		if (!row || row.delivers_keys || row.stock_kind || row.stock === null) continue;
-		const updated = row.allow_backorder
-			? await Database`UPDATE store_products SET stock = CASE WHEN stock > ${line.quantity} THEN stock - ${line.quantity} ELSE 0 END WHERE item = ${line.product} AND project = ${projectId}`
-			: await Database`UPDATE store_products SET stock = stock - ${line.quantity} WHERE item = ${line.product} AND project = ${projectId} AND stock >= ${line.quantity}`;
+		const updated = row.variant_of
+			? row.allow_backorder
+				? await Database`UPDATE store_variants SET stock = CASE WHEN stock > ${line.quantity} THEN stock - ${line.quantity} ELSE 0 END WHERE item = ${line.product} AND project = ${projectId}`
+				: await Database`UPDATE store_variants SET stock = stock - ${line.quantity} WHERE item = ${line.product} AND project = ${projectId} AND stock >= ${line.quantity}`
+			: row.allow_backorder
+				? await Database`UPDATE store_products SET stock = CASE WHEN stock > ${line.quantity} THEN stock - ${line.quantity} ELSE 0 END WHERE item = ${line.product} AND project = ${projectId}`
+				: await Database`UPDATE store_products SET stock = stock - ${line.quantity} WHERE item = ${line.product} AND project = ${projectId} AND stock >= ${line.quantity}`;
 		if (updated.count === 0) {
 			await returnStock(projectId, taken);
 			return false;
@@ -502,6 +523,10 @@ export async function returnStock(projectId: string, lines: Pick<CartLineInput, 
 		await Database`
 			UPDATE store_products SET stock = stock + ${line.quantity} WHERE item = ${line.product} AND project = ${projectId} AND stock IS NOT NULL
 				AND NOT EXISTS (SELECT 1 FROM catalog_items c WHERE c.uuid = store_products.item AND c.stock_kind IS NOT NULL)
+		`;
+		await Database`
+			UPDATE store_variants SET stock = stock + ${line.quantity} WHERE item = ${line.product} AND project = ${projectId} AND stock IS NOT NULL
+				AND NOT EXISTS (SELECT 1 FROM catalog_items c WHERE c.uuid = store_variants.item AND c.stock_kind IS NOT NULL)
 		`;
 	}
 }

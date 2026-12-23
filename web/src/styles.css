@@ -777,7 +777,7 @@ a:hover {
 }
 .named-table > table > thead > tr > th:first-child,
 .named-table > table > tbody > tr > td:first-child {
-	min-width: 13rem;
+	min-width: 11rem;
 }
 .named-table > table > tbody > tr > td.num {
 	white-space: nowrap;
@@ -1713,6 +1713,11 @@ td.member-fixed ~ td.actions > * {
 .donate-amounts .button[aria-pressed="true"] {
 	background: var(--accent);
 	border-color: var(--accent);
+	color: var(--accent-text);
+}
+.donate-amounts .button[aria-pressed="true"]:hover:not(:disabled) {
+	background: var(--accent-hover);
+	border-color: var(--accent-hover);
 	color: var(--accent-text);
 }
 .donate-submit {
@@ -4033,6 +4038,25 @@ img.zoomable {
 	align-items: center;
 }
 
+.option-row {
+	display: grid;
+	grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) auto;
+	gap: 0.5rem;
+	align-items: center;
+}
+.image-tile figcaption select {
+	width: 100%;
+}
+.variant-table td:first-child {
+	white-space: nowrap;
+}
+.variant-table input[type="text"] {
+	min-width: 11rem;
+}
+.variant-table input[type="number"] {
+	min-width: 6rem;
+}
+
 .image-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -6145,7 +6169,7 @@ fieldset.stack-tight {
 	padding-left: 0.2rem;
 }
 .explorer-table .explorer-name {
-	min-width: 13rem;
+	min-width: 11rem;
 }
 .explorer-table .table-wrap {
 	-webkit-overflow-scrolling: touch;

@@ -72,6 +72,30 @@ Photos are converted to WebP in the browser, stored in the document storage and
 count toward the storage allowance. Price and VAT come from the item. Items
 that sell license keys take their stock from the keys.
 
+### Options and variants
+
+A listing can have up to 3 options, such as Color and Size, with up to 30
+values each and at most 100 combinations. Saving the listing creates one
+catalogue item for every combination, named after the item with the values in
+brackets, for example `T-shirt (Black, M)`. Its SKU is the item's SKU followed
+by the values, such as `TSHIRT-BLACK-M`, unless one is entered. A variant copies
+the item's price, currency, VAT, supply type and unit, and can override the net
+price. Stock is kept per variant and is unlimited when empty. Changing the item
+updates its variants, and a removed value archives its variants, which stay on
+existing invoices. Variant items are hidden under Items, cannot be edited or
+deleted on their own, and the products list shows the number of variants.
+Options cannot be used with license products, key pools or inventory items.
+
+Cart lines, orders, invoices, stock and coupons use the variant item. A coupon
+limited to the main item also covers its variants. The main item itself cannot
+be bought once it has options: its quote line reports `configuration` until a
+variant is chosen. A photo can be linked to one option value, and the product
+page shows the photos for the chosen value first. The public product endpoint
+returns `options`, `variants` with `uuid`, `values`, `sku`, `price`,
+`compare_price`, `availability`, `stock` and `restock_at`, and `option` on each
+image. Product cards show the lowest variant price, with `price_from` set when
+the prices differ and `has_options` set for products that need a choice.
+
 ## RabbitPay licenses
 
 The license issuer can sell its own license keys through a store. On the issuer,
@@ -194,7 +218,9 @@ in the dashboard then shows the embed code:
 A store on its own domain loads the script from that domain and leaves out
 `data-rabbitpay-store`. `data-rabbitpay-label`, `data-rabbitpay-quantity` and
 `data-rabbitpay-language` set the button text, the starting quantity and the
-starting language. Embeds start in English unless another language is set;
+starting language. `data-rabbitpay-variant`, or `variant` in `RabbitPay.buy`,
+takes a variant's SKU and starts the checkout with that variant chosen. Without
+it, buyers pick the options in the checkout. Embeds start in English unless another language is set;
 buyers can switch between the supported checkout languages. The English
 checkout is available even when the main store uses Slovenian. Custom store
 content still needs an English translation if it should appear in English.

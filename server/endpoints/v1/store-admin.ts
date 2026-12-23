@@ -25,6 +25,19 @@ import { isSlug, isWebUrl, legalLanguage, localizeDefaults, readStoreConfig, slu
 import { brandImages, draftFor, forgetDomains, imagePath, sellerFor, settingsFor, storeUrl } from "../../store/store";
 import { imagesOf, MAX_PRODUCT_IMAGES, readStoreImage, removeStoreImages, STORE_IMAGE_BODY_LIMIT, storeImage } from "../../store/images";
 import { attributesOf, categoriesOf, descendantsOf } from "../../store/catalog";
+import {
+	archiveVariants,
+	clearStaleImageOptions,
+	imageOption,
+	listedOptions,
+	parseOptions,
+	parseValues,
+	readOptions,
+	readVariantInputs,
+	syncVariants,
+	type ProductOption,
+	type VariantInput,
+} from "../../store/variants";
 import { cancelOrder, findOrder, isFulfillment, orderItems, presentOrder, type OrderRow } from "../../store/orders";
 import { orderLanguage } from "../../store/order-language";
 import { couponProducts, limitedTo, presentCoupon, readCoupon } from "../../store/coupons";
@@ -584,6 +597,7 @@ Server.app.delete(`${base}/coupons/:coupon`, Auth.required(), Permissions.requir
 });
 
 type ListedProduct = CatalogItemRow & {
+	variant_count: number | null;
 	store_slug: string | null;
 	store_name: string | null;
 	published: number | null;
@@ -618,6 +632,7 @@ Server.app.get(`${base}/products`, Auth.required(), Permissions.require(Permissi
 	const categoryFilter =
 		category === null ? Database`` : category === "none" ? Database`AND sp.store_category IS NULL` : Database`AND sp.store_category = ${category}`;
 	const where = Database`c.project = ${project.uuid} AND c.archived = 0
+		AND NOT EXISTS (SELECT 1 FROM store_variants v WHERE v.item = c.uuid)
 		AND ${textSearch(Database, search ?? "", [Database`c.name`, Database`c.sku`])} ${statusFilter} ${categoryFilter}`;
 
 	const rows = (await Database`
@@ -626,7 +641,8 @@ Server.app.get(`${base}/products`, Auth.required(), Permissions.require(Permissi
 				WHEN c.delivers_keys = 1 THEN (SELECT COUNT(*) FROM item_keys k WHERE k.item = c.uuid AND k.status = 'available')
 				WHEN c.stock_kind IS NOT NULL THEN ${sellableUnits(Database)}
 				ELSE sp.stock END AS stock,
-			CASE WHEN sp.item IS NULL THEN 0 ELSE 1 END AS has_store
+			CASE WHEN sp.item IS NULL THEN 0 ELSE 1 END AS has_store,
+			(SELECT COUNT(*) FROM store_variants v WHERE v.parent = c.uuid) AS variant_count
 		FROM catalog_items c LEFT JOIN store_products sp ON sp.item = c.uuid
 		WHERE ${where}
 		ORDER BY c.name ASC, c.uuid ASC LIMIT ${limit} OFFSET ${offset}
@@ -657,6 +673,7 @@ Server.app.get(`${base}/products`, Auth.required(), Permissions.require(Permissi
 			summary: row.summary,
 			stock: row.stock === null ? null : Math.floor(Number(row.stock)),
 			image: images.get(row.uuid)?.[0] ? imagePath(images.get(row.uuid)![0]) : null,
+			variants: Number(row.variant_count ?? 0),
 		})),
 		total: Number(counted.count),
 		limit,
@@ -684,8 +701,36 @@ Server.app.get(`${base}/attributes`, Auth.required(), Permissions.require(Permis
 async function findItem(ctx: Context<AppState>): Promise<CatalogItemRow | null> {
 	const itemId = ctx.params["item"];
 	if (!Validate.uuid(itemId)) return null;
-	const [item] = (await Database`SELECT * FROM catalog_items WHERE uuid = ${itemId} AND project = ${Permissions.project(ctx).uuid}`) as CatalogItemRow[];
+	const [item] = (await Database`
+		SELECT * FROM catalog_items c WHERE c.uuid = ${itemId} AND c.project = ${Permissions.project(ctx).uuid}
+			AND NOT EXISTS (SELECT 1 FROM store_variants v WHERE v.item = c.uuid)
+	`) as CatalogItemRow[];
 	return item ?? null;
+}
+
+async function presentVariants(parent: string) {
+	const rows = (await Database`
+		SELECT v.item, v.option_values, v.price, v.stock, c.sku, c.unit_price FROM store_variants v JOIN catalog_items c ON c.uuid = v.item
+		WHERE v.parent = ${parent} ORDER BY v.sort_order ASC
+	`) as { item: string; option_values: string; price: number | null; stock: number | null; sku: string | null; unit_price: number }[];
+	return rows.map((row) => ({
+		uuid: row.item,
+		values: parseValues(row.option_values),
+		sku: row.sku,
+		price: row.price === null ? null : Number(row.price),
+		unit_price: Number(row.unit_price),
+		stock: row.stock === null ? null : Number(row.stock),
+	}));
+}
+
+function presentImage(row: StoreImageRow) {
+	return {
+		uuid: row.uuid,
+		url: imagePath(row),
+		alt: row.alt,
+		byte_size: Number(row.byte_size),
+		option: row.option_name !== null && row.option_value !== null ? { name: row.option_name, value: row.option_value } : null,
+	};
 }
 
 async function productState(project: ProjectRow, item: CatalogItemRow) {
@@ -738,8 +783,10 @@ async function productState(project: ProjectRow, item: CatalogItemRow) {
 		restock_at: product?.restock_at ?? null,
 		sort_order: product?.sort_order ?? 0,
 		attributes: (attributes.get(item.uuid) ?? []).map((row) => ({ name: row.attribute, value: row.attribute_value })),
-		images: (images.get(item.uuid) ?? []).map((row) => ({ uuid: row.uuid, url: imagePath(row), alt: row.alt, byte_size: Number(row.byte_size) })),
+		images: (images.get(item.uuid) ?? []).map(presentImage),
 		translations,
+		options: parseOptions(product?.options),
+		variants: product ? await presentVariants(item.uuid) : [],
 	};
 }
 
@@ -766,6 +813,8 @@ interface ProductInput {
 	restock_at: number | null;
 	sort_order: number;
 	attributes: { name: string; value: string }[];
+	options: ProductOption[];
+	variants: VariantInput[] | undefined;
 }
 
 function optionalWhole(value: unknown, max: number): number | null | undefined {
@@ -803,6 +852,11 @@ function readProduct(data: Record<string, unknown>): ProductInput | null {
 	const keys = attributes.map((attribute) => `${attribute.name}\u0000${attribute.value}`);
 	if (new Set(keys).size !== keys.length) return null;
 
+	const options = readOptions(data.options);
+	if (options === null) return null;
+	const variants = readVariantInputs(data.variants, options);
+	if (variants === null) return null;
+
 	const text = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 	return {
 		name: text(data.name),
@@ -821,6 +875,8 @@ function readProduct(data: Record<string, unknown>): ProductInput | null {
 		restock_at: restockAt,
 		sort_order: sortOrder,
 		attributes,
+		options,
+		variants,
 	};
 }
 
@@ -834,6 +890,8 @@ Server.app.put(`${base}/products/:item`, Auth.required(), Permissions.require(Pe
 	const input = data ? readProduct(data) : null;
 	const translations = data ? readProductTranslations(data.translations, await languageCodes(project.uuid)) : null;
 	if (!input || translations === null) return Utils.fail(ctx, ErrorCode.INVALID_STORE_PRODUCT);
+	if (input.options.length > 0 && (item.delivers_keys || item.license !== null || item.stock_kind !== null))
+		return Utils.fail(ctx, ErrorCode.INVALID_STORE_PRODUCT);
 	if (input.category !== null) {
 		const [category] = (await Database`SELECT uuid FROM store_categories WHERE uuid = ${input.category} AND project = ${project.uuid}`) as { uuid: string }[];
 		if (!category) return Utils.fail(ctx, ErrorCode.STORE_CATEGORY_NOT_FOUND);
@@ -845,25 +903,28 @@ Server.app.put(`${base}/products/:item`, Auth.required(), Permissions.require(Pe
 
 	const now = Date.now();
 	const [existing] = (await Database`SELECT item FROM store_products WHERE item = ${item.uuid}`) as { item: string }[];
-	const stock = item.delivers_keys ? null : input.stock;
+	const stock = item.delivers_keys || input.options.length > 0 ? null : input.stock;
+	const options = input.options.length > 0 ? JSON.stringify(input.options) : null;
 	await Database.begin(async (tx) => {
 		if (existing) {
 			await tx`
 				UPDATE store_products SET name = ${input.name}, store_category = ${input.category}, slug = ${input.slug}, published = ${input.published ? 1 : 0},
 					embed_only = ${input.embed_only ? 1 : 0}, featured = ${input.featured ? 1 : 0}, summary = ${input.summary}, description = ${input.description}, compare_price = ${input.compare_price},
 					stock = ${stock}, allow_backorder = ${input.allow_backorder ? 1 : 0}, delivery_min_days = ${input.delivery_min_days},
-					delivery_max_days = ${input.delivery_max_days}, restock_at = ${input.restock_at}, sort_order = ${input.sort_order}, updated = ${now}
+					delivery_max_days = ${input.delivery_max_days}, restock_at = ${input.restock_at}, sort_order = ${input.sort_order}, options = ${options}, updated = ${now}
 				WHERE item = ${item.uuid}
 			`;
 		} else {
 			await tx`
 				INSERT INTO store_products(item, project, name, store_category, slug, published, embed_only, featured, summary, description, compare_price, stock,
-					allow_backorder, delivery_min_days, delivery_max_days, restock_at, sort_order, created, updated)
+					allow_backorder, delivery_min_days, delivery_max_days, restock_at, sort_order, options, created, updated)
 				VALUES(${item.uuid}, ${project.uuid}, ${input.name}, ${input.category}, ${input.slug}, ${input.published ? 1 : 0}, ${input.embed_only ? 1 : 0}, ${input.featured ? 1 : 0},
 					${input.summary}, ${input.description}, ${input.compare_price}, ${stock}, ${input.allow_backorder ? 1 : 0}, ${input.delivery_min_days},
-					${input.delivery_max_days}, ${input.restock_at}, ${input.sort_order}, ${now}, ${now})
+					${input.delivery_max_days}, ${input.restock_at}, ${input.sort_order}, ${options}, ${now}, ${now})
 			`;
 		}
+		await syncVariants(tx as never, item, input.options, input.variants);
+		await clearStaleImageOptions(tx as never, item.uuid, input.options);
 		await tx`DELETE FROM store_attributes WHERE item = ${item.uuid}`;
 		for (const [index, attribute] of input.attributes.entries()) {
 			await tx`
@@ -879,7 +940,7 @@ Server.app.put(`${base}/products/:item`, Auth.required(), Permissions.require(Pe
 		action: existing ? "store.product_updated" : "store.product_listed",
 		entityType: "item",
 		entityId: item.uuid,
-		newValue: { slug: input.slug, published: input.published, embed_only: input.embed_only, stock },
+		newValue: { slug: input.slug, published: input.published, embed_only: input.embed_only, stock, options: input.options },
 	});
 
 	return Utils.ok(ctx, await productState(project, item));
@@ -892,6 +953,7 @@ Server.app.delete(`${base}/products/:item`, Auth.required(), Permissions.require
 
 	const images = (await Database`SELECT * FROM store_images WHERE item = ${item.uuid} AND kind = 'product'`) as StoreImageRow[];
 	await Database.begin(async (tx) => {
+		await archiveVariants(tx as never, item.uuid);
 		await tx`DELETE FROM store_attributes WHERE item = ${item.uuid}`;
 		await tx`DELETE FROM store_products WHERE item = ${item.uuid}`;
 	});
@@ -915,11 +977,14 @@ Server.app.post(`${base}/products/:item/images`, imageBody, Auth.required(), Per
 	if (existing.length >= MAX_PRODUCT_IMAGES) return Utils.fail(ctx, ErrorCode.STORE_IMAGE_LIMIT);
 	if (!(await hasStorageCapacity(project.uuid, image.bytes.length))) return Utils.fail(ctx, ErrorCode.STORAGE_LIMIT_REACHED);
 
+	const option = imageOption(await listedOptions(item.uuid), data?.option);
+	if (option === undefined && data?.option !== undefined) return Utils.fail(ctx, ErrorCode.INVALID_STORE_IMAGE);
+
 	const alt = typeof data?.alt === "string" && data.alt.trim() !== "" ? data.alt.trim() : null;
-	const saved = await storeImage(project.uuid, "product", item.uuid, image, alt, Math.max(-1, ...existing.map((row) => row.sort_order)) + 1);
+	const saved = await storeImage(project.uuid, "product", item.uuid, image, alt, Math.max(-1, ...existing.map((row) => row.sort_order)) + 1, option ?? null);
 	await Audit.record(ctx, { project: project.uuid, action: "store.image_added", entityType: "item", entityId: item.uuid });
 
-	return Utils.ok(ctx, { uuid: saved.uuid, url: imagePath(saved), alt: saved.alt, byte_size: saved.byte_size }, 201);
+	return Utils.ok(ctx, presentImage(saved), 201);
 });
 
 Server.app.put(`${base}/products/:item/images`, Auth.required(), Permissions.require(Permission.ITEM_EDIT), async (ctx) => {
@@ -931,20 +996,29 @@ Server.app.put(`${base}/products/:item/images`, Auth.required(), Permissions.req
 	const existing = (await imagesOf([item.uuid])).get(item.uuid) ?? [];
 	if (!Array.isArray(entries) || entries.length !== existing.length) return Utils.fail(ctx, ErrorCode.INVALID_STORE_IMAGE);
 
-	const known = new Set(existing.map((row) => row.uuid));
+	const known = new Map(existing.map((row) => [row.uuid, row]));
+	const options = await listedOptions(item.uuid);
 	const seen = new Set<string>();
+	const changes: { uuid: string; alt: string | null; option: { name: string; value: string } | null }[] = [];
 	for (const entry of entries) {
 		if (typeof entry !== "object" || entry === null) return Utils.fail(ctx, ErrorCode.INVALID_STORE_IMAGE);
-		const { uuid, alt } = entry as { uuid?: unknown; alt?: unknown };
+		const { uuid, alt, option } = entry as { uuid?: unknown; alt?: unknown; option?: unknown };
 		if (typeof uuid !== "string" || !known.has(uuid) || seen.has(uuid) || !Validate.optionalText(alt, 200))
 			return Utils.fail(ctx, ErrorCode.INVALID_STORE_IMAGE);
+		const chosen = imageOption(options, option);
+		if (chosen === undefined && option !== undefined) return Utils.fail(ctx, ErrorCode.INVALID_STORE_IMAGE);
+		const current = known.get(uuid)!;
+		const kept = current.option_name !== null && current.option_value !== null ? { name: current.option_name, value: current.option_value } : null;
 		seen.add(uuid);
+		changes.push({ uuid, alt: typeof alt === "string" && alt.trim() !== "" ? alt.trim() : null, option: chosen === undefined ? kept : chosen });
 	}
 
 	await Database.begin(async (tx) => {
-		for (const [index, entry] of (entries as { uuid: string; alt?: string | null }[]).entries()) {
-			const alt = typeof entry.alt === "string" && entry.alt.trim() !== "" ? entry.alt.trim() : null;
-			await tx`UPDATE store_images SET sort_order = ${index}, alt = ${alt} WHERE uuid = ${entry.uuid}`;
+		for (const [index, entry] of changes.entries()) {
+			await tx`
+				UPDATE store_images SET sort_order = ${index}, alt = ${entry.alt}, option_name = ${entry.option?.name ?? null}, option_value = ${entry.option?.value ?? null}
+				WHERE uuid = ${entry.uuid}
+			`;
 		}
 	});
 
