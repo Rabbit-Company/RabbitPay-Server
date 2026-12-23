@@ -14,6 +14,12 @@ Under **Shipping and delivery**, every option has a name, a price, an optional a
 
 For pickup, add an option with the price 0 and switch on **In store pickup**. Pickup options are offered only when the physical store is switched on, see below.
 
+### Different prices for different countries
+
+**Delivers to** decides who sees an option. Choose **Only these countries** and enter their two-letter codes, for example `GB, US, JP`, or press **+ EU countries** to add all 27 at once. An option set to **Every other country** is offered everywhere that no other option lists.
+
+For example, free delivery for the EU, a paid option for Canada and a higher price for **Every other country**. A buyer sees only the options for their delivery country, and a buyer in a country no option covers cannot place the order.
+
 Products that are only downloaded, such as license keys, never need shipping.
 
 ## Preparation time

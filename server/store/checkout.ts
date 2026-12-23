@@ -127,6 +127,7 @@ export interface Quote {
 	license_scope: boolean;
 	shipping_options: (StoreShippingOption & { cost: number })[];
 	shipping: (StoreShippingOption & { cost: number }) | null;
+	shipping_unavailable: boolean;
 	items_total: number;
 	shipping_amount: number;
 	coupon: { code: string; kind: StoreCouponKind; amount: number } | null;
@@ -232,6 +233,12 @@ export function buyerOf(input: BuyerInput | null): BuyerTax | null {
 	return { country: input.country, type: input.customer_type, vatNumber: input.vat_number, vatValid: null };
 }
 
+export function shippingFor(options: StoreShippingOption[], country: string | null): StoreShippingOption[] {
+	if (!country) return options;
+	const listed = options.some((option) => !option.pickup && option.countries?.includes(country));
+	return options.filter((option) => option.pickup || (option.countries === null ? !listed : option.countries.includes(country)));
+}
+
 function shippingCost(option: StoreShippingOption, itemsTotal: number): number {
 	return option.free_from !== null && itemsTotal >= option.free_from ? 0 : option.price;
 }
@@ -276,7 +283,8 @@ export async function quoteCart(
 	buyer: BuyerInput | null,
 	coupon: StoreCouponRow | null = null,
 	currency: string | null = null,
-	language: string = store.config.language
+	language: string = store.config.language,
+	deliveryCountry: string | null = null
 ): Promise<Quote> {
 	const products = await productsByItem(
 		store.project.uuid,
@@ -395,7 +403,7 @@ export async function quoteCart(
 		: null;
 	const applied = coupon && issue === null ? coupon : null;
 	const options = requiresShipping
-		? store.config.shipping
+		? shippingFor(store.config.shipping, deliveryCountry)
 				.filter((option) => !option.pickup || store.config.location.enabled)
 				.map((option) => ({
 					...option,
@@ -441,6 +449,7 @@ export async function quoteCart(
 		license_scope: rows.some((row) => row.license !== null),
 		shipping_options: options,
 		shipping: selected,
+		shipping_unavailable: requiresShipping && options.length === 0,
 		items_total: itemsTotal,
 		shipping_amount: selected?.cost ?? 0,
 		coupon: applied ? { code: applied.code, kind: applied.kind, amount: applied.kind === "amount" ? fx(applied.amount) : applied.amount } : null,
@@ -570,6 +579,7 @@ export function checkoutProblem(input: CheckoutInput, quote: Quote): ErrorCode |
 	if (quote.unknown.length > 0 || quote.lines.length === 0) return ErrorCode.INVALID_CART;
 	if (quote.lines.some((line) => line.issue === "configuration")) return ErrorCode.INVALID_CART;
 	if (quote.lines.some((line) => line.issue !== null)) return ErrorCode.STORE_OUT_OF_STOCK;
+	if (quote.shipping_unavailable) return ErrorCode.STORE_NO_SHIPPING;
 	if (quote.requires_shipping && quote.shipping === null) return ErrorCode.INVALID_CART;
 	if (input.coupon !== null && quote.coupon_issue !== null) return quote.coupon_issue === "used_up" ? ErrorCode.COUPON_USED_UP : ErrorCode.INVALID_COUPON;
 	if (!quote.ready) return ErrorCode.STORE_CHECKOUT_UNAVAILABLE;

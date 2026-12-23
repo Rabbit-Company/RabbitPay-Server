@@ -171,6 +171,7 @@ export interface Quote {
 	license_scope: boolean;
 	shipping_options: ShippingChoice[];
 	shipping: ShippingChoice | null;
+	shipping_unavailable: boolean;
 	items_total: number;
 	shipping_amount: number;
 	coupon: { code: string; kind: "percent" | "amount" | "free_shipping"; amount: number } | null;
@@ -276,6 +277,7 @@ export const StoreApi = {
 		body: {
 			lines: CartLine[];
 			shipping?: string | null;
+			delivery_country?: string | null;
 			buyer?: { country: string | null; customer_type: string; vat_number: string | null } | null;
 			coupon?: string | null;
 			currency?: string | null;

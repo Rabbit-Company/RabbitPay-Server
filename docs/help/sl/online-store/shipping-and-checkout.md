@@ -14,6 +14,12 @@ Pod **Dostava** ima vsak način ime, ceno, neobvezen znesek, nad katerim je brez
 
 Za prevzem dodajte način s ceno 0 in vklopite **Prevzem v trgovini**. Načini prevzema so na voljo samo, ko je vklopljena fizična trgovina, glejte spodaj.
 
+### Različne cene za različne države
+
+**Dostava v** določa, kdo vidi način dostave. Izberite **Samo te države** in vpišite njihove dvočrkovne kode, na primer `GB, US, JP`, ali pritisnite **+ Države EU**, da dodate vseh 27 naenkrat. Način z **Vse ostale države** je na voljo povsod, kjer ga ne navaja noben drug način.
+
+Na primer brezplačna dostava v EU, plačljiv način za Kanado in višja cena za **Vse ostale države**. Kupec vidi samo načine za svojo državo dostave, kupec iz države, ki je ne pokriva noben način, pa naročila ne more oddati.
+
 Izdelki, ki se samo prenesejo, na primer licenčni ključi, nikoli ne potrebujejo dostave.
 
 ## Čas priprave

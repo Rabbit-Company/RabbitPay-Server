@@ -1,3 +1,4 @@
+import { isCountryCode } from "../countries";
 import { isAccentColor } from "../colors";
 import { MAX_MARKDOWN_LENGTH } from "../markdown";
 import { legalPages } from "./legal";
@@ -63,7 +64,10 @@ export interface StoreShippingOption {
 	min_days: number;
 	max_days: number;
 	pickup: boolean;
+	countries: string[] | null;
 }
+
+export const MAX_SHIPPING_COUNTRIES = 250;
 
 export interface StorePage {
 	slug: string;
@@ -218,7 +222,18 @@ function readShipping(value: unknown): StoreShippingOption | undefined {
 	const maxDays = wholeNumber(value.max_days, 0, MAX_DELIVERY_DAYS);
 	if (!id || !name || price === undefined || freeFrom === undefined || minDays === undefined || maxDays === undefined || minDays > maxDays) return undefined;
 	if (value.pickup !== undefined && typeof value.pickup !== "boolean") return undefined;
-	return { id, name, price, free_from: freeFrom, min_days: minDays, max_days: maxDays, pickup: value.pickup === true };
+	const pickup = value.pickup === true;
+	const countries = pickup ? null : shippingCountries(value.countries);
+	if (countries === undefined) return undefined;
+	return { id, name, price, free_from: freeFrom, min_days: minDays, max_days: maxDays, pickup, countries };
+}
+
+function shippingCountries(value: unknown): string[] | null | undefined {
+	if (value === undefined || value === null) return null;
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SHIPPING_COUNTRIES) return undefined;
+	const codes = value.map((code) => (typeof code === "string" ? code.trim().toUpperCase() : ""));
+	if (!codes.every((code) => isCountryCode(code))) return undefined;
+	return [...new Set(codes)];
 }
 
 function readPage(value: unknown): StorePage | undefined {
@@ -397,7 +412,7 @@ export function defaultStoreConfig(seller: StoreSeller): StoreConfig {
 			hours: [weekday, weekday, weekday, weekday, weekday, weekend, weekend],
 		},
 		socials: [],
-		shipping: [{ id: "standard", name: texts.shipping, price: 0, free_from: null, min_days: 2, max_days: 4, pickup: false }],
+		shipping: [{ id: "standard", name: texts.shipping, price: 0, free_from: null, min_days: 2, max_days: 4, pickup: false, countries: null }],
 		delivery: { min_days: 1, max_days: 3, business_days: true, cutoff_hour: 14 },
 		checkout: { payment_days: 3, business_customers: true, order_notes: true },
 		pages: legalPages(seller, seller.name, language),

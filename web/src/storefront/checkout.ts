@@ -266,6 +266,7 @@ export function signInCard(ctx: StoreContext, returnPath: string, heading: strin
 }
 
 export function shippingChoices(ctx: StoreContext, quote: Quote, selected: string | null, onSelect: (id: string) => void): HTMLElement {
+	if (quote.shipping_unavailable) return el("p", { class: "sf-warning" }, t("shop.no_shipping_country"));
 	return el(
 		"div",
 		{ class: "sf-options" },
@@ -483,7 +484,8 @@ export async function checkoutView(slug: string): Promise<HTMLElement> {
 	const requote = async () => {
 		const current = ++round;
 		const buyer = { country: customer.address.read().country || null, customer_type: customer.type(), vat_number: customer.vat() };
-		const next = await StoreApi.quote(slug, { lines: cartLines(slug), shipping, buyer, coupon, currency });
+		const destination = (same.checked ? buyer.country : delivery.read().country || null) ?? null;
+		const next = await StoreApi.quote(slug, { lines: cartLines(slug), shipping, buyer, coupon, currency, delivery_country: destination });
 		if (current !== round) return;
 		quote = next;
 		shipping = quote.shipping?.id ?? null;
@@ -516,6 +518,8 @@ export async function checkoutView(slug: string): Promise<HTMLElement> {
 		submit.disabled = !quote.ready;
 	};
 	customer.onChange(() => void requote().catch(reportError));
+	delivery.country.addEventListener("change", () => void requote().catch(reportError));
+	same.addEventListener("change", () => void requote().catch(reportError));
 	await requote();
 
 	const form = el(

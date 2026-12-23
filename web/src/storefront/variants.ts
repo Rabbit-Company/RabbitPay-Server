@@ -66,7 +66,7 @@ export function variantPicker(product: ProductDetails, initial: ProductVariant |
 				const possible = product.variants.some(
 					(variant) => sellable(variant) && variant.values.every((part, position) => candidate[position] === null || candidate[position] === part)
 				);
-				button.classList.toggle("sf-option-unavailable", !possible);
+				button.classList.toggle("sf-choice-unavailable", !possible);
 			}
 		});
 		const variant = current();
@@ -79,7 +79,7 @@ export function variantPicker(product: ProductDetails, initial: ProductVariant |
 		"div",
 		{ class: "sf-variant-picker" },
 		...product.options.map((option, index) => {
-			const label = el("span", { class: "sf-option-value" });
+			const label = el("span", { class: "sf-choice-value" });
 			const buttons = new Map<string, HTMLButtonElement>();
 			for (const value of option.values) {
 				buttons.set(
@@ -87,7 +87,7 @@ export function variantPicker(product: ProductDetails, initial: ProductVariant |
 					el(
 						"button",
 						{
-							class: "sf-option",
+							class: "sf-choice",
 							type: "button",
 							onClick: () => {
 								chosen[index] = value;
@@ -99,11 +99,11 @@ export function variantPicker(product: ProductDetails, initial: ProductVariant |
 				);
 			}
 			groups.push({ buttons, label });
-			const heading = el("div", { class: "sf-option-head" }, el("strong", {}, option.name), label);
-			const list = el("div", { class: "sf-option-list" }, ...buttons.values());
+			const heading = el("div", { class: "sf-choice-head" }, el("strong", {}, option.name), label);
+			const list = el("div", { class: "sf-choice-list" }, ...buttons.values());
 			list.setAttribute("role", "group");
 			list.setAttribute("aria-label", option.name);
-			return el("div", { class: "sf-option-group" }, heading, list);
+			return el("div", { class: "sf-choice-group" }, heading, list);
 		}),
 		notice
 	);

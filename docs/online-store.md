@@ -25,6 +25,14 @@ consumers in Slovenia must be served in Slovenian. Saved stores keep their own
 text. Replace with the current template in the page editor brings in the
 latest version. Fill in the company details before creating the store.
 
+Each shipping option can list the countries it delivers to as two-letter
+codes, or apply to every country no other option lists. The quote takes
+`delivery_country` next to `buyer` and offers only that country's options, with
+pickup always offered. Without a country every option is shown. When no option
+covers the country, the quote has `shipping_unavailable: true` and checkout
+fails with `1394`. Checkout uses the delivery address country, or the billing
+country when the order ships to the billing address.
+
 ## Translations
 
 English and Slovenian are built in. The Translations tab lists the store's

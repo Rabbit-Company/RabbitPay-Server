@@ -26,6 +26,8 @@ import {
 	type StoreSocial,
 } from "../../../server/store/config";
 import { SOCIAL_LABELS, icon } from "../storefront/icons";
+import { isCountryCode } from "../../../server/countries";
+import { EU_COUNTRIES } from "../../../server/tax";
 import { loadProject, projectLayout } from "./project";
 
 const STORE_TABS: { suffix: string; label: UiKey; permission: Permission }[] = [
@@ -258,6 +260,59 @@ function shippingRow(currency: string) {
 		const max = input("number", { min: "0", max: "365", step: "1", value: String(option.max_days), required: true });
 		const pickup = input("checkbox");
 		pickup.checked = option.pickup;
+		const scope = select(
+			[
+				{ value: "rest", label: t("store.shipping_scope_rest") },
+				{ value: "listed", label: t("store.shipping_scope_listed") },
+			],
+			option.countries ? "listed" : "rest"
+		);
+		const countries = input("text", { value: (option.countries ?? []).join(", "), placeholder: "AT, DE, SI", maxlength: "1500" });
+		const codes = () =>
+			countries.value
+				.split(/[\s,;]+/)
+				.map((code) => code.trim().toUpperCase())
+				.filter(Boolean);
+		const check = () => {
+			const wrong = codes().filter((code) => !isCountryCode(code));
+			countries.setCustomValidity(
+				wrong.length
+					? t("store.shipping_countries_unknown", { codes: wrong.join(", ") })
+					: scope.value === "listed" && codes().length === 0
+						? t("store.shipping_countries_empty")
+						: ""
+			);
+		};
+		const addEu = el(
+			"button",
+			{
+				class: "button ghost small",
+				type: "button",
+				onClick: () => {
+					countries.value = [...new Set([...codes(), ...EU_COUNTRIES])].join(", ");
+					check();
+				},
+			},
+			`+ ${t("store.shipping_add_eu")}`
+		);
+		const countryField = el(
+			"div",
+			{ class: "store-shipping-countries" },
+			field(t("store.shipping_countries"), countries),
+			addEu,
+			el("span", { class: "field-hint" }, t("store.shipping_countries_hint"))
+		);
+		const scopeField = field(t("store.shipping_scope"), scope);
+		scopeField.classList.add("store-shipping-scope");
+		const sync = () => {
+			scopeField.hidden = pickup.checked;
+			countryField.hidden = pickup.checked || scope.value !== "listed";
+			check();
+		};
+		scope.addEventListener("change", sync);
+		pickup.addEventListener("change", sync);
+		countries.addEventListener("input", check);
+		sync();
 		return {
 			element: el(
 				"div",
@@ -267,6 +322,8 @@ function shippingRow(currency: string) {
 				field(t("store.shipping_free_from", { currency }), free),
 				field(t("store.shipping_days_min"), min),
 				field(t("store.shipping_days_max"), max),
+				scopeField,
+				countryField,
 				el("label", { class: "switch" }, pickup, el("span", {}, t("store.shipping_pickup"))),
 				el("button", { class: "button ghost small", type: "button", onClick: remove }, t("members.remove"))
 			),
@@ -278,6 +335,7 @@ function shippingRow(currency: string) {
 				min_days: Number(min.value) || 0,
 				max_days: Number(max.value) || 0,
 				pickup: pickup.checked,
+				countries: pickup.checked || scope.value !== "listed" ? null : [...new Set(codes())],
 			}),
 		};
 	};
@@ -481,7 +539,16 @@ function settingsForm(project: Project, state: StoreState): HTMLElement {
 	const shipping = listEditor(
 		config.shipping,
 		shippingRow(currency),
-		() => ({ id: `ship-${Math.random().toString(36).slice(2, 8)}`, name: "", price: 0, free_from: null, min_days: 1, max_days: 3, pickup: false }),
+		() => ({
+			id: `ship-${Math.random().toString(36).slice(2, 8)}`,
+			name: "",
+			price: 0,
+			free_from: null,
+			min_days: 1,
+			max_days: 3,
+			pickup: false,
+			countries: null,
+		}),
 		t("store.add_shipping"),
 		10
 	);

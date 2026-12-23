@@ -178,7 +178,8 @@ async function detailsStep(ctx: StoreContext, selection: Selection, profile: Cus
 	const requote = async () => {
 		const current = ++round;
 		const buyer = { country: customer.address.read().country || null, customer_type: customer.type(), vat_number: customer.vat() };
-		const next = await StoreApi.quote(ctx.store.slug, { lines: lines(), shipping, buyer, coupon, currency });
+		const destination = (same.checked ? buyer.country : delivery.read().country || null) ?? null;
+		const next = await StoreApi.quote(ctx.store.slug, { lines: lines(), shipping, buyer, coupon, currency, delivery_country: destination });
 		if (current !== round) return;
 		quote = next;
 		shipping = quote.shipping?.id ?? null;
@@ -218,6 +219,8 @@ async function detailsStep(ctx: StoreContext, selection: Selection, profile: Cus
 		submit.disabled = !quote.ready;
 	};
 	customer.onChange(() => void requote().catch(reportError));
+	delivery.country.addEventListener("change", () => void requote().catch(reportError));
+	same.addEventListener("change", () => void requote().catch(reportError));
 	selection.listeners.splice(0, selection.listeners.length, () => void requote().catch(reportError));
 	await requote();
 

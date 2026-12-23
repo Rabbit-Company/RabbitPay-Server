@@ -3756,6 +3756,25 @@ select:not([multiple]) {
 	grid-column: -2 / -1;
 	justify-self: end;
 }
+.store-shipping-scope {
+	grid-column: span 2;
+	align-self: start;
+}
+.store-shipping-countries {
+	grid-column: span 3;
+	align-self: start;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.35rem 0.6rem;
+	align-items: end;
+}
+.store-shipping-countries .button {
+	white-space: nowrap;
+	min-height: 2.6rem;
+}
+.store-shipping-countries .field-hint {
+	grid-column: 1 / -1;
+}
 
 .store-page {
 	border: 1px solid var(--border);

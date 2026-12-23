@@ -343,13 +343,24 @@ Server.app.post("/api/v1/store/:slug/quote", cartLimit, async (ctx) => {
 	const type = buyer?.customer_type === "business" && store.config.checkout.business_customers ? "business" : "individual";
 	const vat = typeof buyer?.vat_number === "string" && buyer.vat_number.length <= 40 ? buyer.vat_number.trim() || null : null;
 	const shipping = typeof data.shipping === "string" ? data.shipping : null;
+	const destination =
+		typeof data.delivery_country === "string" && Validate.country(data.delivery_country.toUpperCase()) ? data.delivery_country.toUpperCase() : country;
 	const code = typeof data.coupon === "string" && data.coupon.trim() !== "" ? data.coupon : null;
 	const coupon = code ? await couponByCode(store.project.uuid, code) : null;
 	const currency = await chosenCurrency(store, data.currency);
 
 	const selected = await shopperLanguage(ctx, store);
 	const language = selected?.code ?? store.config.language;
-	const quote = await quoteCart(store, lines, shipping, buyer ? { country, customer_type: type, vat_number: vat } : null, coupon, currency, language);
+	const quote = await quoteCart(
+		store,
+		lines,
+		shipping,
+		buyer ? { country, customer_type: type, vat_number: vat } : null,
+		coupon,
+		currency,
+		language,
+		destination
+	);
 	const visible = await translatedQuote(publicQuote(quote), selected);
 	return Utils.ok(ctx, { ...visible, coupon_issue: code && !coupon ? "unknown" : quote.coupon_issue });
 });
@@ -422,9 +433,11 @@ Server.app.post("/api/v1/store/:slug/checkout", checkoutLimit, CustomerAuth.requ
 		},
 		coupon,
 		currency,
-		language
+		language,
+		input.delivery?.country ?? input.customer.country
 	);
 	if (currency !== null && quote.currency !== currency) return Utils.fail(ctx, ErrorCode.RATE_UNAVAILABLE);
+	if (quote.shipping_unavailable) return Utils.fail(ctx, ErrorCode.STORE_NO_SHIPPING);
 	const problem = checkoutProblem(input, quote);
 	if (problem !== null) return Utils.fail(ctx, problem);
 	if (coupon?.once_per_customer && (await usedBy(coupon, email))) return Utils.fail(ctx, ErrorCode.COUPON_USED_UP);

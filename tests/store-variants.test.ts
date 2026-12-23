@@ -313,3 +313,73 @@ describe("store variants", () => {
 		expect(rows.every((row: { archived: number }) => Number(row.archived) === 1)).toBe(true);
 	});
 });
+
+describe("shipping zones", () => {
+	const zones = [
+		{ id: "free", name: "Free delivery", price: 0, free_from: null, min_days: 2, max_days: 5, pickup: false, countries: ["SI", "DE", "us"] },
+		{ id: "canada", name: "Canada", price: 299, free_from: null, min_days: 4, max_days: 8, pickup: false, countries: ["CA"] },
+		{ id: "world", name: "Worldwide", price: 699, free_from: null, min_days: 7, max_days: 20, pickup: false, countries: null },
+	];
+	let mug = "";
+
+	async function saveShipping(shipping: unknown[]) {
+		const state = await call("GET", `${base()}/store`, ownerToken);
+		return await call("PUT", `${base()}/store`, ownerToken, { slug, domain: null, enabled: true, config: { ...state.data.config, shipping } });
+	}
+
+	const quote = (country: string | null, shipping: string | null = null) =>
+		call("POST", `/store/${slug}/quote`, undefined, { lines: [{ product: mug, quantity: 2 }], shipping, delivery_country: country });
+
+	beforeAll(async () => {
+		mug = (await call("POST", `${base()}/items`, ownerToken, { name: "Rabbit mug", unit_price: 1000, currency: "EUR", tax_rate: 22, supply_type: "goods" }))
+			.data.uuid;
+		expect((await call("PUT", `${base()}/store/products/${mug}`, ownerToken, listing({ slug: "rabbit-mug" }))).error).toBe(0);
+	});
+
+	test("stores country lists and refuses unknown codes", async () => {
+		expect((await saveShipping([{ ...zones[0], countries: ["SI", "XX"] }])).error).toBe(1151);
+		expect((await saveShipping([{ ...zones[0], countries: [] }])).error).toBe(1151);
+		const saved = await saveShipping(zones);
+		expect(saved.error).toBe(0);
+		expect(saved.data.config.shipping.map((option: { countries: string[] | null }) => option.countries)).toEqual([["SI", "DE", "US"], ["CA"], null]);
+	});
+
+	test("offers each country its own options and the catch-all to the rest", async () => {
+		const ids = async (country: string | null) => (await quote(country)).data.shipping_options.map((option: { id: string }) => option.id);
+		expect(await ids("DE")).toEqual(["free"]);
+		expect(await ids("US")).toEqual(["free"]);
+		expect(await ids("CA")).toEqual(["canada"]);
+		expect(await ids("BR")).toEqual(["world"]);
+		expect(await ids(null)).toEqual(["free", "canada", "world"]);
+
+		const brazil = (await quote("BR", "free")).data;
+		expect(brazil).toMatchObject({ shipping: { id: "world" }, shipping_amount: 699, shipping_unavailable: false, ready: true });
+	});
+
+	test("charges the delivery country's shipping at checkout and refuses countries it does not serve", async () => {
+		const session = await signIn("zones@shirts.test");
+		const order = (delivery: Record<string, unknown> | null, shipping: string) =>
+			call("POST", `/store/${slug}/checkout`, session, {
+				lines: [{ product: mug, quantity: 2 }],
+				shipping,
+				customer,
+				delivery,
+				note: null,
+				accept_terms: true,
+				waive_withdrawal: false,
+				save_profile: false,
+			});
+
+		const placed = await order({ ...customer, country: "CA", city: "Toronto", postal_code: "M5V 2T6" }, "free");
+		expect(placed.status).toBe(201);
+		const lines = await Database`SELECT description FROM invoice_items WHERE invoice = ${placed.data.invoice} AND item IS NULL`;
+		expect(lines.map((line: { description: string }) => line.description)).toEqual(["Canada"]);
+		expect(placed.data.total_amount).toBe(2440 + 299);
+
+		expect((await saveShipping([zones[0]!])).error).toBe(0);
+		const none = (await quote("BR")).data;
+		expect(none).toMatchObject({ shipping_unavailable: true, shipping: null, ready: false });
+		expect((await order({ ...customer, country: "BR", city: "São Paulo", postal_code: "01000-000" }, "free")).error).toBe(1394);
+		expect((await order(null, "free")).status).toBe(201);
+	});
+});
