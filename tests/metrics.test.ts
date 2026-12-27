@@ -70,6 +70,18 @@ describe("metrics content", () => {
 		expect(text).not.toContain("0f8e6c1a-route-label");
 	});
 
+	test("times every request without labels from the basic level", async () => {
+		await updateSettings({ "metrics.method": 1 });
+		const before = Metrics.http_response_time.getSnapshot().count;
+		await Server.app.handle(new Request("http://127.0.0.1/api/v1/projects/0f8e6c1a-basic/keys"));
+		expect(Metrics.http_response_time.getSnapshot().count).toBe(before + 1);
+
+		const text = await scrape();
+		expect(text).toContain('rabbitpay_http_response_time_bucket{le="+Inf"}');
+		expect(text).toContain("rabbitpay_http_response_time_count ");
+		expect(text).not.toContain("0f8e6c1a-basic");
+	});
+
 	test("labels a request without a matched route as other", () => {
 		expect(Metrics.routeLabel(undefined)).toBe("other");
 		expect(Metrics.routeLabel("/api/v1/projects/:uuid/keys")).toBe("/api/v1/projects/:uuid/keys");

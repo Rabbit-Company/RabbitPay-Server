@@ -24,6 +24,13 @@ namespace Metrics {
 		registry: registry,
 	});
 
+	export const http_response_time = new Histogram({
+		name: "http_response_time",
+		help: "Duration of every HTTP request in milliseconds, without labels, for percentiles of all requests at once",
+		buckets: [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000],
+		registry: registry,
+	});
+
 	export const database_query_duration = new Histogram({
 		name: "database_query_duration",
 		help: "Duration of database queries in milliseconds",

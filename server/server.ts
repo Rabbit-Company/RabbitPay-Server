@@ -56,11 +56,13 @@ export namespace Server {
 			const method = Metrics.methodLabel(ctx.req.method);
 			const status = Metrics.statusLabel(response?.status ?? 500);
 
+			const elapsed = performance.now() - start;
 			Metrics.http_requests_total.labels({ method, status }).inc();
+			Metrics.http_response_time.observe(elapsed);
 			if (level < Metrics.DETAILED) return response;
 
 			const route = Metrics.routeLabel(ctx.route);
-			Metrics.http_request_duration.labels({ method, route, status }).observe(performance.now() - start);
+			Metrics.http_request_duration.labels({ method, route, status }).observe(elapsed);
 			if (measured.usage) {
 				Metrics.database_queries_per_request.labels({ method, route }).observe(measured.usage.queries);
 				Metrics.database_time_per_request.labels({ method, route }).observe(measured.usage.databaseMs);

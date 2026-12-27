@@ -662,8 +662,19 @@ Restrictions are applied last, so they always win.
 
 `GET /metrics` exposes OpenMetrics, controlled by Admin, Settings, Logging and
 metrics, and protected by the metrics token when set. Metrics are off by
-default. Request counts and durations are labelled by HTTP method only, never by
-path, so invoice and customer IDs cannot multiply the number of time series.
+default. Each level adds to the one before it:
+
+| Level      | Metrics                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Basic`    | `rabbitpay_http_requests_total` by method and status class, `rabbitpay_http_response_time` histogram of every request without labels, `rabbitpay_event_loop_delay` |
+| `Detailed` | `rabbitpay_http_request_duration` histogram by method, route pattern and status class                                                                              |
+| `Full`     | `rabbitpay_database_query_duration` histogram, and database queries and database time per request by method and route pattern                                      |
+
+Durations are in milliseconds. Routes are labelled by their pattern, such as
+`/api/v1/projects/:uuid/keys`, never by the path itself, so invoice and customer
+IDs cannot multiply the number of time series. The histograms by route make many
+series, and `rabbitpay_http_response_time` gives the percentiles of all requests
+with 14 series, for monitors that keep a limited number of them.
 
 Behind BurrowGate with an origin signing secret, every request must carry a
 BurrowGate signature, but `/metrics` can still be reached directly while it has
