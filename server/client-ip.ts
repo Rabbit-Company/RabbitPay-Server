@@ -7,6 +7,16 @@ import type { AppState } from "./database/models";
 
 export const HEALTH_PATHS = new Set(["/api/health", "/api/health/server", "/api/health/database"]);
 
+/**
+ * Whether a request may reach the server without passing through BurrowGate. Health checks may, and so may /metrics
+ * while it has its own token, so a monitor on the same host can read it directly. Without a token it stays behind
+ * BurrowGate, as it would otherwise be open to anyone who reaches the server.
+ */
+export function bypassesBurrowGate(path: string): boolean {
+	if (HEALTH_PATHS.has(path)) return true;
+	return path === "/metrics" && Settings.metrics.method > 0 && Settings.metrics.token !== "none" && Settings.metrics.token !== "";
+}
+
 export function trustedProxies(): string[] {
 	return (Settings.server?.trusted_proxies ?? "")
 		.split(/[\s,]+/)
@@ -27,7 +37,7 @@ export function clientIpMiddleware(): Middleware<AppState> {
 		Logger.info("[HS] Client IPs come from signed BurrowGate headers, requests that bypass BurrowGate are rejected");
 		return burrowgateOrigin<AppState>({
 			secret,
-			skip: (ctx) => HEALTH_PATHS.has(new URL(ctx.req.url).pathname),
+			skip: (ctx) => bypassesBurrowGate(new URL(ctx.req.url).pathname),
 			originUser: (ctx) => ctx.get("account")?.username,
 		});
 	}

@@ -493,7 +493,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{
 				key: "server.burrowgate_secret",
 				label: "BurrowGate origin signing secret",
-				hint: "From the BurrowGate site editor. When set with BurrowGate selected, every request must carry a valid BurrowGate signature and the signed client IP is used.",
+				hint: "From the BurrowGate site editor. When set with BurrowGate selected, every request must carry a valid BurrowGate signature and the signed client IP is used. Health checks, and /metrics while it has a metrics token, can still be reached directly.",
 				kind: "secret",
 				restart: true,
 			},

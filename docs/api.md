@@ -664,3 +664,9 @@ Restrictions are applied last, so they always win.
 metrics, and protected by the metrics token when set. Metrics are off by
 default. Request counts and durations are labelled by HTTP method only, never by
 path, so invoice and customer IDs cannot multiply the number of time series.
+
+Behind BurrowGate with an origin signing secret, every request must carry a
+BurrowGate signature, but `/metrics` can still be reached directly while it has
+a metrics token. A monitor on the same host, such as RabbitHop's agent, can then
+read `http://127.0.0.1:8085/metrics` with the token instead of going through
+BurrowGate. With the token set to `none`, `/metrics` stays behind BurrowGate.
