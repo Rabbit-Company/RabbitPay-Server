@@ -1,3 +1,5 @@
+import Validate from "./validate";
+
 export type CacheAdapter = "memory" | "file" | "redis";
 
 export type BackupDestination = "local" | "s3" | "both";
@@ -404,6 +406,8 @@ export interface SettingField {
 	max?: number;
 	restart?: boolean;
 	url?: boolean;
+	/** A plain address such as billing@example.com. Nodemailer refuses anything else, such as a name in angle brackets. */
+	email?: boolean;
 }
 
 export function isWebUrl(value: string): boolean {
@@ -807,7 +811,13 @@ export const SETTING_GROUPS: SettingGroup[] = [
 				],
 			},
 			{ key: "legal.vat_number", label: "VAT number", hint: "Only when registered for VAT, for example SI12345678", kind: "text" },
-			{ key: "legal.contact_email", label: "Contact email", hint: "For customers, legal requests and data protection requests", kind: "text" },
+			{
+				key: "legal.contact_email",
+				label: "Contact email",
+				hint: "For customers, legal requests and data protection requests",
+				kind: "text",
+				email: true,
+			},
 			{ key: "legal.phone", label: "Phone", hint: "Optional", kind: "text" },
 			{
 				key: "legal.business_only",
@@ -828,7 +838,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
 			{ key: "email.secure", label: "Implicit TLS", kind: "boolean" },
 			{ key: "email.username", label: "Username", hint: "Leave empty if the server needs no login", kind: "text" },
 			{ key: "email.password", label: "Password", kind: "secret" },
-			{ key: "email.from_address", label: "From address", kind: "text" },
+			{ key: "email.from_address", label: "From address", hint: "Only the address, such as billing@example.com, without a name", kind: "text", email: true },
 			{ key: "email.from_name", label: "From name", kind: "text" },
 			pollField("email.poll_interval", 5, "How often queued emails are sent."),
 			{ key: "email.max_attempts", label: "Delivery attempts", kind: "number", min: 1 },
@@ -1226,6 +1236,7 @@ export function coerceSetting(field: SettingField, raw: unknown): SettingValue |
 			if (typeof raw !== "string" || raw.length > 2000) return undefined;
 			const value = raw.trim();
 			if (field.url && value !== "" && !isWebUrl(value)) return undefined;
+			if (field.email && value !== "" && !Validate.email(value)) return undefined;
 			return value;
 		}
 	}
