@@ -1,6 +1,6 @@
 import Database from "../database/database";
 import { Logger } from "../logger";
-import { applyBalance } from "./ledger";
+import { applyBalance, lockInvoice } from "./ledger";
 import { enqueueLater } from "../webhooks/events";
 import { outstandingOf } from "./bitcoin";
 import type { InvoiceRow, ProjectRow, TransactionRow } from "../database/models";
@@ -70,27 +70,37 @@ export async function creditHostedPayment(options: {
 		return false;
 	}
 
-	const [existing] = (await Database`
-		SELECT uuid FROM transactions WHERE processor = ${options.processor} AND processor_tx_id = ${options.paymentId}
-	`) as TransactionRow[];
-	if (existing) return false;
-
+	const invoiceId = session.invoice;
 	const timestamp = Date.now();
-	const [invoice] = (await Database`SELECT customer FROM invoices WHERE uuid = ${session.invoice}`) as { customer: string | null }[];
 
-	await Database`
-		INSERT INTO transactions(uuid, project, invoice, customer, processor, processor_tx_id, status, type, currency, amount,
-			fee_amount, net_amount, payment_method, payment_details, confirmed_at, completed_at, created, updated)
-		VALUES(${crypto.randomUUID()}, ${session.project}, ${session.invoice}, ${invoice?.customer ?? null}, ${options.processor}, ${options.paymentId},
-			'completed', 'payment', ${options.currency}, ${options.amountMinor}, 0, ${options.amountMinor}, ${options.processor},
-			${JSON.stringify({ ...options.details, checkout: options.externalId })}, ${timestamp}, ${timestamp}, ${timestamp}, ${timestamp})
-	`;
+	const credited = await Database.begin(async (tx) => {
+		await lockInvoice(tx, invoiceId);
 
-	const balance = await applyBalance(Database, session.invoice);
+		const [existing] = (await tx`
+			SELECT uuid FROM transactions WHERE processor = ${options.processor} AND processor_tx_id = ${options.paymentId}
+		`) as TransactionRow[];
+		if (existing) return false;
 
-	if (balance.outstanding <= 0) {
-		await Database`UPDATE payment_sessions SET status = 'completed', completed_at = ${timestamp} WHERE uuid = ${session.uuid}`;
-	}
+		const [invoice] = (await tx`SELECT customer FROM invoices WHERE uuid = ${invoiceId}`) as { customer: string | null }[];
+
+		await tx`
+			INSERT INTO transactions(uuid, project, invoice, customer, processor, processor_tx_id, status, type, currency, amount,
+				fee_amount, net_amount, payment_method, payment_details, confirmed_at, completed_at, created, updated)
+			VALUES(${crypto.randomUUID()}, ${session.project}, ${invoiceId}, ${invoice?.customer ?? null}, ${options.processor}, ${options.paymentId},
+				'completed', 'payment', ${options.currency}, ${options.amountMinor}, 0, ${options.amountMinor}, ${options.processor},
+				${JSON.stringify({ ...options.details, checkout: options.externalId })}, ${timestamp}, ${timestamp}, ${timestamp}, ${timestamp})
+		`;
+
+		const balance = await applyBalance(tx, invoiceId);
+
+		if (balance.outstanding <= 0) {
+			await tx`UPDATE payment_sessions SET status = 'completed', completed_at = ${timestamp} WHERE uuid = ${session.uuid}`;
+		}
+
+		return true;
+	});
+
+	if (!credited) return false;
 
 	Logger.audit(`[${options.processor.toUpperCase()}] Credited ${options.amountMinor} ${options.currency} from ${options.paymentId}`);
 

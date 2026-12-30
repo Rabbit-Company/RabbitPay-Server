@@ -1,5 +1,5 @@
 import Database from "../database/database";
-import { applyBalance, type InvoiceBalance } from "./ledger";
+import { applyBalance, lockInvoice, type InvoiceBalance } from "./ledger";
 import { enqueueLater } from "../webhooks/events";
 import { outstandingOf } from "../invoicing";
 import { awaitsDonation } from "../donations";
@@ -51,6 +51,8 @@ export async function recordPayment(payment: RecordedPayment): Promise<{ uuid: s
 	const details = payment.notes ? { notes: payment.notes, recorded_by: payment.recordedBy } : { recorded_by: payment.recordedBy };
 
 	const balance = await Database.begin(async (tx) => {
+		await lockInvoice(tx, invoice.uuid);
+
 		await tx`
 			INSERT INTO transactions(uuid, project, invoice, customer, processor, processor_tx_id, status, type, currency, amount,
 				fee_amount, net_amount, payment_method, payment_details, confirmed_at, completed_at, created, updated)

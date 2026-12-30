@@ -70,6 +70,10 @@ const STATUS_EVENTS: Partial<Record<InvoiceStatus, WebhookEvent>> = {
 	overdue: "invoice.overdue",
 };
 
+export async function lockInvoice(tx: SQL, invoiceId: string) {
+	await tx`UPDATE invoices SET updated = updated WHERE uuid = ${invoiceId}`;
+}
+
 export async function applyBalance(sql: SQL, invoiceId: string, paidAt = Date.now()): Promise<InvoiceBalance> {
 	const [invoice] = (await sql`SELECT * FROM invoices WHERE uuid = ${invoiceId}`) as InvoiceRow[];
 	const balance = await balanceFor(sql, invoice);

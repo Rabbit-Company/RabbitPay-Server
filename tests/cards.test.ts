@@ -461,6 +461,46 @@ describe("inbound webhook endpoints", () => {
 		expect((await invoiceRow(invoiceId)).status).toBe("paid");
 	});
 
+	test("the same signed webhook delivered many times at once credits the invoice once", async () => {
+		const invoiceId = await issueInvoice(25000);
+		const hosted = await createStripeCheckout(stripe, await projectRow(), await invoiceRow(invoiceId));
+
+		const body = JSON.stringify({
+			id: "evt_burst",
+			type: "checkout.session.completed",
+			data: { object: { id: hosted.session.processor_session_id, payment_status: "paid", payment_intent: "pi_burst", amount_total: 25000, currency: "eur" } },
+		});
+		const headers = { "stripe-signature": stripeSignature(body) };
+
+		const responses = await Promise.all(Array.from({ length: 20 }, () => call("POST", "/api/v1/hooks/stripe", { raw: body, headers })));
+
+		expect(responses.every((res) => res.error === 0)).toBe(true);
+		expect(responses.filter((res) => res.data.processed).length).toBe(1);
+
+		const [row] = (await Database`SELECT COUNT(*) AS count FROM transactions WHERE invoice = ${invoiceId}`) as { count: number }[];
+		expect(row.count).toBe(1);
+		expect((await invoiceRow(invoiceId)).paid_amount).toBe(25000);
+	});
+
+	test("a paypal approval and its capture event arriving together credit the invoice once", async () => {
+		const invoiceId = await issueInvoice(25000);
+		const hosted = await createPaypalOrder(paypal, await projectRow(), await invoiceRow(invoiceId));
+		const orderId = hosted.session.processor_session_id;
+
+		paypal.captureResult = { captureId: "CAPTURE-BURST", amountMinor: 25000, currency: "EUR" };
+
+		await Promise.all([
+			handlePaypalEvent(paypal, { id: "WH-BURST-1", event_type: "CHECKOUT.ORDER.APPROVED", resource: { id: orderId, intent: "CAPTURE" } }),
+			handlePaypalEvent(paypal, {
+				id: "WH-BURST-2",
+				event_type: "PAYMENT.CAPTURE.COMPLETED",
+				resource: { id: "CAPTURE-BURST", amount: { currency_code: "EUR", value: "250.00" }, supplementary_data: { related_ids: { order_id: orderId } } },
+			}),
+		]);
+
+		expect((await invoiceRow(invoiceId)).paid_amount).toBe(25000);
+	});
+
 	test("a signed thin event is read back from Stripe and credits the invoice", async () => {
 		const invoiceId = await issueInvoice(24000);
 		const hosted = await createStripeCheckout(stripe, await projectRow(), await invoiceRow(invoiceId));

@@ -28,7 +28,10 @@ Server.app.put(`${REALTIME_PATH}/status`, Auth.required(), async (ctx) => {
 	return Utils.ok(ctx, { status });
 });
 
-Server.app.get(REALTIME_PATH, (ctx) => Utils.fail(ctx, ErrorCode.INVALID_ENDPOINT));
+Server.app.get(REALTIME_PATH, (ctx) => {
+	if (ctx.req.headers.get("upgrade")?.toLowerCase() === "websocket") return new Response(null, { status: 101 });
+	return Utils.fail(ctx, ErrorCode.INVALID_ENDPOINT);
+});
 
 Server.app.websocket({
 	idleTimeout: 120,
