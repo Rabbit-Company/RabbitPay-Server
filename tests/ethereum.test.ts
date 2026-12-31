@@ -321,6 +321,25 @@ describe("watching for transfers", () => {
 		expect(row.total_received).toBe(toGwei(WEI_PER_ETHER));
 	});
 
+	test("a part payment does not keep an expired address and its rate alive", async () => {
+		const invoice = await issueInvoice(200000);
+		const address = (await requestAddress(invoice)).data.address;
+
+		const chain = new FakeChain();
+		chain.send(address, WEI_PER_ETHER / 10n, 20);
+		await watchAddresses(chain);
+		expect((await invoiceOf(invoice)).data.paid_amount).toBe(20000);
+
+		await Database`UPDATE crypto_addresses SET expires_at = ${Date.now() - 1000}, last_checked = ${Date.now() - 2000} WHERE address = ${address}`;
+		await watchAddresses(chain);
+		const [row] = (await Database`SELECT monitored FROM crypto_addresses WHERE address = ${address}`) as any[];
+		expect(row.monitored).toBe(0);
+
+		chain.send(address, (WEI_PER_ETHER * 9n) / 10n, 20);
+		await watchAddresses(chain);
+		expect((await invoiceOf(invoice)).data.paid_amount).toBe(20000);
+	});
+
 	test("a failing chain call does not lose other addresses", async () => {
 		const invoice = await issueInvoice(200000);
 		const address = (await requestAddress(invoice)).data.address;

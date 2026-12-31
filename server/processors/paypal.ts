@@ -110,13 +110,14 @@ export class PaypalApiClient implements PaypalClient {
 
 	async captureOrder(orderId: string): Promise<{ captureId: string; amountMinor: number; currency: string } | null> {
 		const { ok, payload } = await this.authorized<{
-			purchase_units?: { payments?: { captures?: { id?: string; amount?: { currency_code?: string; value?: string } }[] } }[];
+			purchase_units?: { payments?: { captures?: { id?: string; status?: string; amount?: { currency_code?: string; value?: string } }[] } }[];
 		}>(`/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {});
 
 		if (!ok) return null;
 
 		const capture = payload.purchase_units?.[0]?.payments?.captures?.[0];
 		if (!capture?.id || !capture.amount?.value || !capture.amount.currency_code) return null;
+		if (capture.status !== "COMPLETED") return null;
 
 		return {
 			captureId: capture.id,

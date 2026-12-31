@@ -200,6 +200,40 @@ describe("invitation links", () => {
 		expect(asViewer.every((member: any) => member.invitation_token === null)).toBe(true);
 	});
 
+	test("an admin cannot read or revive an owner invitation", async () => {
+		const ownerLink = await invite("future-owner@example.com", "owner");
+		const cashierLink = await invite("future-cashier@example.com");
+		const admin = await account("invite-admin");
+		await call("POST", `/api/v1/invitations/${await invite("admin-seat@example.com", "admin")}/accept`, { token: admin });
+
+		const asAdmin = (await call("GET", `${base()}/members`, { token: admin })).data;
+		const pendingOwner = asAdmin.find((member: any) => member.invitation_email === "future-owner@example.com");
+		expect(pendingOwner.role).toBe("owner");
+		expect(pendingOwner.invitation_token).toBeNull();
+		expect(asAdmin.find((member: any) => member.invitation_email === "future-cashier@example.com").invitation_token).toBe(cashierLink);
+
+		await Database`UPDATE project_members SET expires_at = ${Date.now() - 1000} WHERE uuid = ${pendingOwner.uuid}`;
+		const revived = await call("PATCH", `${base()}/members/${pendingOwner.uuid}`, { token: admin, body: { expires_at: Date.now() + 60_000 } });
+		expect(revived.error).toBe(9999);
+		expect(revived.data).toBeUndefined();
+
+		const asOwner = (await call("GET", `${base()}/members`, { token: ownerToken })).data;
+		expect(asOwner.find((member: any) => member.invitation_email === "future-owner@example.com").invitation_token).toBe(ownerLink);
+	});
+
+	test("an admin cannot change an owner's membership", async () => {
+		const admin = (await call("POST", "/api/v1/auth/login", { body: { email: "invite-admin@example.com", password: password("invite-admin") } })).data.token;
+		const members = (await call("GET", `${base()}/members`, { token: admin })).data;
+		const owner = members.find((member: any) => member.role === "owner" && member.status === "active");
+
+		expect((await call("PATCH", `${base()}/members/${owner.uuid}`, { token: admin, body: { expires_at: Date.now() + 60_000 } })).error).toBe(9999);
+		expect((await call("PATCH", `${base()}/members/${owner.uuid}`, { token: admin, body: { notes: "changed" } })).error).toBe(9999);
+
+		const [row] = (await Database`SELECT expires_at, notes FROM project_members WHERE uuid = ${owner.uuid}`) as any[];
+		expect(row.expires_at).toBeNull();
+		expect(row.notes).toBeNull();
+	});
+
 	test("a link to a deleted project stops working", async () => {
 		const other = (await call("POST", "/api/v1/projects", { token: ownerToken, body: { name: "invite-gone" } })).data.uuid;
 		const token = (await call("POST", `/api/v1/projects/${other}/members`, { token: ownerToken, body: { email: "gone@example.com", role: "viewer" } })).data

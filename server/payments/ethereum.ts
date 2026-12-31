@@ -5,6 +5,7 @@ import { Logger } from "../logger";
 import { Settings } from "../settings";
 import { minorUnitDigits } from "../invoicing";
 import { applyBalance } from "./ledger";
+import { hasExpired, transfersWithinRateLock } from "./address-expiry";
 import { enqueueLater } from "../webhooks/events";
 import { outstandingOf } from "./bitcoin";
 import type { EthereumChainClient } from "../crypto/etherscan";
@@ -181,7 +182,7 @@ export async function watchAddresses(chain: EthereumChainClient): Promise<{ chec
 
 	for (const row of rows) {
 		try {
-			const transfers = await chain.transfersTo(row.address);
+			const transfers = await transfersWithinRateLock(row, await chain.transfersTo(row.address), (transfer) => transfer.hash);
 			const receivedWei = transfers.reduce((sum, transfer) => sum + transfer.value, 0n);
 
 			for (const transfer of transfers) {
@@ -192,7 +193,7 @@ export async function watchAddresses(chain: EthereumChainClient): Promise<{ chec
 			const needed = requiredConfirmations();
 			const fullyConfirmed = transfers.every((transfer) => transfer.confirmations >= needed);
 			const satisfied = receivedGwei >= (row.expected_amount ?? 0) && fullyConfirmed && receivedGwei > 0;
-			const expired = row.expires_at !== null && row.expires_at < Date.now() && receivedGwei === 0;
+			const expired = hasExpired(row) && fullyConfirmed;
 
 			await Database`
 				UPDATE crypto_addresses SET balance = ${receivedGwei}, total_received = ${receivedGwei}, last_checked = ${Date.now()},

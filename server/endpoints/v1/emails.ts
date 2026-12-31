@@ -256,18 +256,25 @@ async function emailFor(projectId: string, emailId: string | undefined): Promise
 	return row ?? null;
 }
 
+async function seesInvitationEmail(viewer: ProjectMemberRow, email: EmailMessageRow): Promise<boolean> {
+	const [invited] = (await Database`SELECT role FROM project_members WHERE uuid = ${email.member}`) as Pick<ProjectMemberRow, "role">[];
+	return Permissions.seesInvitationLink(viewer, invited);
+}
+
 Server.app.get("/api/v1/projects/:uuid/emails/:email", Auth.required(), Permissions.require(Permission.EMAIL_VIEW), async (ctx) => {
 	const project = Permissions.project(ctx);
 
 	const email = await emailFor(project.uuid, ctx.params["email"]);
 	if (!email) return Utils.fail(ctx, ErrorCode.EMAIL_NOT_FOUND);
 
+	const readable = email.has_body && (email.kind !== "invitation" || (await seesInvitationEmail(Permissions.member(ctx), email)));
+
 	return await okWithNames(ctx, {
 		...presentEmail(email),
 		sender_name: email.sender_name,
 		reply_to: email.reply_to,
-		body_text: email.has_body ? email.body_text : null,
-		body_html: email.has_body ? email.body_html : null,
+		body_text: readable ? email.body_text : null,
+		body_html: readable ? email.body_html : null,
 	});
 });
 

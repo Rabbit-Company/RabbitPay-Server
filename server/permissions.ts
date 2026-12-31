@@ -4,7 +4,7 @@ import Utils from "./utils";
 import Validate from "./validate";
 import { ErrorCode } from "./errors";
 import { Logger } from "./logger";
-import { Permission, ROLE_PERMISSIONS, type ProjectRole } from "./roles";
+import { Permission, ProjectRole, ROLE_PERMISSIONS } from "./roles";
 import type { AppState, ProjectMemberRow, ProjectRow } from "./database/models";
 
 export default class Permissions {
@@ -30,6 +30,12 @@ export default class Permissions {
 
 	static has(member: ProjectMemberRow, permission: Permission): boolean {
 		return Permissions.resolve(member).has(permission);
+	}
+
+	static seesInvitationLink(viewer: ProjectMemberRow, invited: Pick<ProjectMemberRow, "role"> | undefined): boolean {
+		if (!Permissions.has(viewer, Permission.PROJECT_MEMBERS)) return false;
+		if (viewer.role === ProjectRole.OWNER) return true;
+		return invited !== undefined && invited.role !== ProjectRole.OWNER;
 	}
 
 	static isActive(member: ProjectMemberRow): boolean {

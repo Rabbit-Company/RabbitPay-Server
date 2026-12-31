@@ -12,7 +12,7 @@ const { default: Database, initialize: initializeDatabase } = await import("../s
 const { default: Cache } = await import("../server/cache");
 const { parseSignatureHeader, thinCheckoutEvent, verifySignature } = await import("../server/processors/stripe");
 const { Settings } = await import("../server/settings");
-const { toDecimalString, toMinorUnits } = await import("../server/processors/paypal");
+const { PaypalApiClient, toDecimalString, toMinorUnits } = await import("../server/processors/paypal");
 const { createPaypalOrder, createStripeCheckout, handlePaypalEvent, handleStripeEvent } = await import("../server/payments/checkout");
 const { setProcessor } = await import("../server/payments/methods");
 
@@ -394,6 +394,40 @@ describe("paypal events", () => {
 
 		expect(result.processed).toBe(false);
 		expect((await invoiceRow(invoiceId)).paid_amount).toBe(0);
+	});
+});
+
+describe("paypal captures", () => {
+	async function captureWith(status: string | undefined) {
+		const fakeApi = Bun.serve({
+			port: 0,
+			fetch: (request) => {
+				if (new URL(request.url).pathname === "/v1/oauth2/token") return Response.json({ access_token: "token", expires_in: 600 });
+				return Response.json({
+					id: "ORDER-STATUS",
+					status: "COMPLETED",
+					purchase_units: [{ payments: { captures: [{ id: "CAPTURE-STATUS", status, amount: { currency_code: "EUR", value: "100.00" } }] } }],
+				});
+			},
+		});
+
+		try {
+			const client = new PaypalApiClient({ baseUrl: `http://127.0.0.1:${fakeApi.port}`, clientId: "id", clientSecret: "secret", webhookId: "hook" });
+			return await client.captureOrder("ORDER-STATUS");
+		} finally {
+			fakeApi.stop(true);
+		}
+	}
+
+	test("a completed capture is returned for crediting", async () => {
+		expect(await captureWith("COMPLETED")).toEqual({ captureId: "CAPTURE-STATUS", amountMinor: 10000, currency: "EUR" });
+	});
+
+	test("a capture that is pending, denied or of unknown status is not credited", async () => {
+		expect(await captureWith("PENDING")).toBeNull();
+		expect(await captureWith("DECLINED")).toBeNull();
+		expect(await captureWith("FAILED")).toBeNull();
+		expect(await captureWith(undefined)).toBeNull();
 	});
 });
 

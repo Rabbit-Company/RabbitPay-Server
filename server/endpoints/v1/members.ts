@@ -237,6 +237,7 @@ Server.app.patch("/api/v1/projects/:uuid/members/:member", Auth.required(), Perm
 	if (!target) return Utils.fail(ctx, ErrorCode.MEMBER_NOT_FOUND);
 
 	if (target.uuid === actorMember.uuid) return Utils.fail(ctx, ErrorCode.CANNOT_MODIFY_OWN_MEMBERSHIP);
+	if (target.role === ProjectRole.OWNER && actorMember.role !== ProjectRole.OWNER) return Utils.fail(ctx, ErrorCode.INSUFFICIENT_PERMISSIONS);
 
 	let data: UpdateMemberBody;
 	try {
@@ -253,9 +254,7 @@ Server.app.patch("/api/v1/projects/:uuid/members/:member", Auth.required(), Perm
 		if (!Validate.role(data.role)) return Utils.fail(ctx, ErrorCode.INVALID_ROLE);
 
 		const role = data.role as ProjectRole;
-		if ((role === ProjectRole.OWNER || target.role === ProjectRole.OWNER) && actorMember.role !== ProjectRole.OWNER) {
-			return Utils.fail(ctx, ErrorCode.INSUFFICIENT_PERMISSIONS);
-		}
+		if (role === ProjectRole.OWNER && actorMember.role !== ProjectRole.OWNER) return Utils.fail(ctx, ErrorCode.INSUFFICIENT_PERMISSIONS);
 		if (target.role === ProjectRole.OWNER && role !== ProjectRole.OWNER && (await activeOwnerCount(project.uuid)) <= 1) {
 			return Utils.fail(ctx, ErrorCode.CANNOT_DEMOTE_LAST_OWNER);
 		}

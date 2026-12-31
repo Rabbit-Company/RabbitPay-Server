@@ -446,9 +446,12 @@ Server.app.get("/api/v1/projects/:uuid/members", Auth.required(), Permissions.re
 		WHERE pm.project_id = ${project.uuid} AND pm.status != 'removed' ORDER BY pm.created ASC
 	`) as (ProjectMemberRow & { account_email: string | null; has_signature: number })[];
 
-	const managesMembers = Permissions.has(member, Permission.PROJECT_MEMBERS);
 	return Utils.ok(
 		ctx,
-		members.map((row) => ({ ...row, has_signature: Boolean(row.has_signature), invitation_token: managesMembers ? row.invitation_token : null }))
+		members.map((row) => ({
+			...row,
+			has_signature: Boolean(row.has_signature),
+			invitation_token: Permissions.seesInvitationLink(member, row) ? row.invitation_token : null,
+		}))
 	);
 });

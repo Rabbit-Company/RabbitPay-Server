@@ -33,6 +33,8 @@ Until then the person is listed as **Pending**.
 
 For a pending invitation you can press **Copy link** to copy the link again, **Email again** to send the email once more, or **Remove** to withdraw it.
 
+The link of an invitation to become **Owner** is shown only to owners, and only an owner can change or remove it.
+
 ## Choose the right role
 
 | Role              | What they can do                                                                                                                           |

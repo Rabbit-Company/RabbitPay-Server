@@ -87,6 +87,12 @@ move in the market between opening the page and sending the coins cannot leave t
 payment short. Reloading the payment page returns the same address and the same
 amount.
 
+The lock ends when the address expires. Transfers seen up to the first check after
+the expiry are credited at the locked rate, and one that is still confirming is
+followed until it settles. A transfer that arrives later is not credited, however
+much the address received before, so a small first payment cannot hold a rate
+open. The customer gets a new address and a new rate for whatever is still owed.
+
 An authenticated machine API caller may still send `exchange_rate` to its crypto
 endpoints, which lets an integration use its own trusted price feed or add a
 spread. The unauthenticated public checkout never accepts a caller-provided rate.
@@ -412,8 +418,10 @@ That needs `webhook_id` from the PayPal dashboard, and without it every webhook
 is rejected.
 
 PayPal orders are captured on approval, so `CHECKOUT.ORDER.APPROVED` triggers the
-capture and credits the invoice. If the capture fails nothing is credited and the
-invoice is left alone.
+capture and credits the invoice when the capture is `COMPLETED`. If the capture
+fails, is declined or is still `PENDING`, nothing is credited and the invoice is
+left alone. A pending capture is credited by `PAYMENT.CAPTURE.COMPLETED` once
+PayPal clears it.
 
 Every verified event is written to `webhook_events` with its payload and whether
 it was processed, so a payment that did not land can be traced. Crediting is keyed

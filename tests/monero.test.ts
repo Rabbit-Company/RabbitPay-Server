@@ -310,6 +310,67 @@ describe("watching for transfers", () => {
 		expect(after.paid_amount).toBe(7500);
 	});
 
+	async function expire(address: string) {
+		await Database`UPDATE crypto_addresses SET expires_at = ${Date.now() - 1000}, last_checked = ${Date.now() - 2000} WHERE address = ${address}`;
+	}
+
+	async function isWatched(address: string) {
+		const [row] = (await Database`SELECT monitored FROM crypto_addresses WHERE address = ${address}`) as { monitored: number }[];
+		return row.monitored === 1;
+	}
+
+	test("dust does not keep an expired address and its rate alive", async () => {
+		const invoiceId = await issueInvoice(15000);
+		const assigned = await assignAddress(await projectRow(), await invoiceRow(invoiceId), RATE);
+
+		wallet.send(0, assigned.derivation_index, PICONERO_PER_XMR / 1_000_000n, 20);
+		await watchAddresses();
+		expect(await isWatched(assigned.address)).toBe(true);
+
+		await expire(assigned.address);
+		await watchAddresses();
+		expect(await isWatched(assigned.address)).toBe(false);
+
+		wallet.send(0, assigned.derivation_index, PICONERO_PER_XMR, 20);
+		await watchAddresses();
+
+		const after = await invoiceRow(invoiceId);
+		expect(after.status).toBe("open");
+		expect(after.paid_amount).toBe(0);
+	});
+
+	test("a transfer that arrives after expiry is not credited while an earlier one is still confirming", async () => {
+		const invoiceId = await issueInvoice(15000);
+		const assigned = await assignAddress(await projectRow(), await invoiceRow(invoiceId), RATE);
+
+		const early = wallet.send(0, assigned.derivation_index, PICONERO_PER_XMR / 2n, 1);
+		await watchAddresses();
+		await expire(assigned.address);
+		await watchAddresses();
+		expect(await isWatched(assigned.address)).toBe(true);
+
+		wallet.send(0, assigned.derivation_index, PICONERO_PER_XMR / 2n, 20);
+		wallet.confirm(0, early, 20);
+		await watchAddresses();
+
+		const after = await invoiceRow(invoiceId);
+		expect(after.status).toBe("partially_paid");
+		expect(after.paid_amount).toBe(7500);
+		expect(await isWatched(assigned.address)).toBe(false);
+	});
+
+	test("a transfer first seen at the check right after expiry still counts", async () => {
+		const invoiceId = await issueInvoice(15000);
+		const assigned = await assignAddress(await projectRow(), await invoiceRow(invoiceId), RATE);
+
+		await watchAddresses();
+		await expire(assigned.address);
+		wallet.send(0, assigned.derivation_index, PICONERO_PER_XMR, 20);
+		await watchAddresses();
+
+		expect((await invoiceRow(invoiceId)).status).toBe("paid");
+	});
+
 	test("a failing wallet call does not crash the cycle", async () => {
 		const broken: MoneroWallet = {
 			createAccount: () => wallet.createAccount(),

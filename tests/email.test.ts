@@ -771,6 +771,23 @@ describe("invitation emails", () => {
 	});
 });
 
+describe("invitation links in the email log", () => {
+	test("only members who may see the link read the invitation email", async () => {
+		const invited = (await call("POST", `${base()}/members`, { token: ownerToken, body: { email: "owner-to-be@example.com", role: "owner" } })).data;
+		await flush();
+
+		const listed = (await call("GET", `${base()}/emails?kind=invitation&search=owner-to-be`, { token: viewerToken })).data.emails;
+		expect(listed).toHaveLength(1);
+
+		const asViewer = await call("GET", `${base()}/emails/${listed[0].uuid}`, { token: viewerToken });
+		expect(asViewer.data.body_text).toBeNull();
+		expect(asViewer.data.body_html).toBeNull();
+
+		const asOwner = await call("GET", `${base()}/emails/${listed[0].uuid}`, { token: ownerToken });
+		expect(asOwner.data.body_text).toContain(`/invite/${invited.invitation_token}`);
+	});
+});
+
 describe("terminal receipts", () => {
 	test("a cashier emails the receipt of their own sale", async () => {
 		const sale = (await call("POST", `${base()}/pos/sales`, { token: cashierToken, body: { lines: [{ item: itemUuid, quantity: 2 }] } })).data;

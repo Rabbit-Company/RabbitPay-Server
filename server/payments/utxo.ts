@@ -5,6 +5,7 @@ import { Logger } from "../logger";
 import { Settings } from "../settings";
 import { minorUnitDigits, outstandingOf } from "../invoicing";
 import { applyBalance } from "./ledger";
+import { hasExpired, transfersWithinRateLock } from "./address-expiry";
 import { enqueueLater } from "../webhooks/events";
 import { utxoChain } from "../crypto/chains";
 import type { UtxoCoin } from "../crypto/coins";
@@ -196,7 +197,7 @@ export async function watchAddresses(coin: UtxoCoin, chain: ChainClient): Promis
 
 	for (const row of rows) {
 		try {
-			const payments = await chain.paymentsTo(row.address, tip);
+			const payments = await transfersWithinRateLock(row, await chain.paymentsTo(row.address, tip), (payment) => payment.txid);
 			const received = payments.reduce((sum, payment) => sum + payment.value, 0);
 
 			for (const payment of payments) {
@@ -206,7 +207,7 @@ export async function watchAddresses(coin: UtxoCoin, chain: ChainClient): Promis
 			const settledConfirmations = requiredConfirmations(coin);
 			const fullyConfirmed = payments.every((payment) => payment.confirmations >= settledConfirmations);
 			const satisfied = received >= (row.expected_amount ?? 0) && fullyConfirmed && received > 0;
-			const expired = row.expires_at !== null && row.expires_at < Date.now() && received === 0;
+			const expired = hasExpired(row) && fullyConfirmed;
 
 			await Database`
 				UPDATE crypto_addresses SET balance = ${received}, total_received = ${received}, last_checked = ${Date.now()},

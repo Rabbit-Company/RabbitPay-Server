@@ -3,6 +3,7 @@ import { Logger } from "../logger";
 import { Settings } from "../settings";
 import { minorUnitDigits } from "../invoicing";
 import { applyBalance } from "./ledger";
+import { hasExpired, transfersWithinRateLock } from "./address-expiry";
 import { enqueueLater } from "../webhooks/events";
 import { outstandingOf } from "./bitcoin";
 import { PICONERO_PER_XMR, type MoneroWallet } from "../crypto/monero-rpc";
@@ -200,7 +201,8 @@ export async function watchAddresses(): Promise<{ checked: number; credited: num
 			const transfers = await current.wallet.incomingTransfers(account ?? current.account);
 
 			for (const row of addresses) {
-				const mine = transfers.filter((transfer) => transfer.addressIndex === row.derivation_index);
+				const sent = transfers.filter((transfer) => transfer.addressIndex === row.derivation_index);
+				const mine = await transfersWithinRateLock(row, sent, (transfer) => transfer.txid);
 				const received = mine.reduce((sum, transfer) => sum + transfer.amount, 0n);
 
 				for (const transfer of mine) {
@@ -210,7 +212,7 @@ export async function watchAddresses(): Promise<{ checked: number; credited: num
 				const needed = requiredConfirmations();
 				const fullyConfirmed = mine.every((transfer) => transfer.confirmations >= needed);
 				const satisfied = Number(received) >= (row.expected_amount ?? 0) && fullyConfirmed && received > 0n;
-				const expired = row.expires_at !== null && row.expires_at < Date.now() && received === 0n;
+				const expired = hasExpired(row) && fullyConfirmed;
 
 				await Database`
 					UPDATE crypto_addresses SET balance = ${Number(received)}, total_received = ${Number(received)}, last_checked = ${Date.now()},

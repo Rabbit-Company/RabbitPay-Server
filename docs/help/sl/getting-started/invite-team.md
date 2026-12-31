@@ -33,6 +33,8 @@ Do takrat je oseba na seznamu označena z **V čakanju**.
 
 Pri povabilu v čakanju lahko s **Kopiraj povezavo** povezavo znova kopirate, s **Pošlji znova** še enkrat pošljete e-pošto, z **Odstrani** pa povabilo umaknete.
 
+Povezavo povabila za vlogo **Lastnik** vidijo samo lastniki in samo lastnik lahko povabilo spremeni ali odstrani.
+
 ## Izberite pravo vlogo
 
 | Vloga             | Kaj lahko počne                                                                                                                           |
