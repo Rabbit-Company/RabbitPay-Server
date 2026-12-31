@@ -235,8 +235,12 @@ describe("giving a donation", () => {
 		expect(report.totals).toMatchObject([{ currency: "EUR", revenue: 1500 }]);
 
 		await Database`UPDATE projects SET accounting_until = ${now + 86400000} WHERE uuid = ${project}`;
-		const year = new Date().getUTCFullYear();
-		const balance = await call("GET", `${base()}/accounting/trial-balance?from=${Date.UTC(year, 0, 1)}&to=${Date.UTC(year, 11, 31)}`);
+		const { startOfLocalDate, zonedParts } = await import("../server/timezone");
+		const [{ timezone }] = (await Database`SELECT timezone FROM projects WHERE uuid = ${project}`) as { timezone: string }[];
+		const year = zonedParts(now, timezone).year;
+		const yearStart = startOfLocalDate(`${year}-01-01`, timezone);
+		const yearEnd = startOfLocalDate(`${year + 1}-01-01`, timezone) - 1;
+		const balance = await call("GET", `${base()}/accounting/trial-balance?from=${yearStart}&to=${yearEnd}`);
 		expect(balance.info).toBe("Success");
 		expect(balance.data.accounts.find((account: any) => account.code === "7850")).toMatchObject({ credit: 1500 });
 	});
